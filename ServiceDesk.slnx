@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Service.Infrastructure/ServiceDesk.Infrastructure.csproj" />
+  <Project Path="ServiceDesk.Core/ServiceDesk.Core.csproj" />
+  <Project Path="ServiceDesk.Tests/ServiceDesk.Tests.csproj" />
+  <Project Path="ServiceDesk.Web/ServiceDesk.Web.csproj" />
+</Solution>
