@@ -17,6 +17,4 @@
         public string? NewValue { get; set; }
         public DateTime ChangedAt { get; set; } = DateTime.UtcNow;
     }
-
-    }
 }
