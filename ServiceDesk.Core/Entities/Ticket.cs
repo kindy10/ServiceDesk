@@ -50,5 +50,4 @@ namespace ServiceDesk.Core.Entities
         public ICollection<TicketHistory> History { get; set; } = [];
     }
 
-    }
 }
