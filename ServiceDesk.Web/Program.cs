@@ -1,3 +1,6 @@
+using Microsoft.EntityFrameworkCore;
+using ServiceDesk.Infrastructure.Data;
+
 namespace ServiceDesk.Web
 {
     public class Program
@@ -8,7 +11,10 @@ namespace ServiceDesk.Web
 
             // Add services to the container.
             builder.Services.AddControllersWithViews();
-
+            //Register SQL Server DbContext using the connection string from User Secrets 
+            builder.Services.AddDbContext<AppDbContext>(options =>
+                 options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"))
+             );
             var app = builder.Build();
 
             // Configure the HTTP request pipeline.
