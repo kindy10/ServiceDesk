@@ -10,7 +10,7 @@
         public int TicketId { get; set; }
         public Ticket Ticket { get; set; } = null!;
 
-        public string UploadeById { get; set; } = string.Empty;
+        public string UploadedById { get; set; } = string.Empty;
 
         //Original filename shown to the user on download
         public string OriginalFileName { get; set; } = string.Empty;
