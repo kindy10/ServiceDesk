@@ -1,0 +1,27 @@
+﻿@{
+    ViewData["Title"] = "Access Denied";
+}
+
+<div class="row justify-content-center py-5">
+    <div class="col-md-6 col-lg-5">
+        <div class="card shadow-sm border-0 rounded-3 text-center">
+            <div class="card-body p-4">
+                <span class="badge bg-danger-subtle text-danger fs-6 px-3 py-2 mb-3">403 — Access Denied</span>
+                <h4 class="fw-bold mb-2">You don't have permission to view this page</h4>
+                <p class="text-muted small mb-4">
+                    Your current account role does not allow access to this section.
+                    If you think this is a mistake, please contact an IT administrator.
+                </p>
+
+                <div class="d-flex justify-content-center gap-2">
+                    <a asp-controller="Home" asp-action="Index" class="btn btn-primary btn-sm px-3">
+                        Go to Home
+                    </a>
+                    <a asp-controller="Account" asp-action="Login" class="btn btn-outline-secondary btn-sm px-3">
+                        Switch Account
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
