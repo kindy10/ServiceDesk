@@ -3,6 +3,9 @@ using ServiceDesk.Infrastructure.Data;
 using Microsoft.AspNetCore.Identity;
 using ServiceDesk.Infrastructure.Identity;
 using ServiceDesk.Core.Constants;
+using ServiceDesk.Core.Interfaces;
+using ServiceDesk.Infrastructure.Data.Interceptors;
+using ServiceDesk.Web.Services;
 
 namespace ServiceDesk.Web
 {
@@ -15,9 +18,18 @@ namespace ServiceDesk.Web
             // Add services to the container.
             builder.Services.AddControllersWithViews();
 
-            //Register SQL Server DbContext using the connection string from User Secrets 
-            builder.Services.AddDbContext<AppDbContext>(options =>
+            // Lets services read the current HTTP request (used to find the signed-in user).
+            builder.Services.AddHttpContextAccessor();
+
+            // Current user and audit interceptor are Scoped, matching AppDbContext's lifetime.
+            builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+            builder.Services.AddScoped<AuditSaveChangesInterceptor>();
+
+            //Register SQL Server DbContext using the connection string from User Secrets
+            // and attach the audit interceptor so ticket changes are recorded automatically.
+            builder.Services.AddDbContext<AppDbContext>((serviceProvider, options) =>
                  options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"))
+                        .AddInterceptors(serviceProvider.GetRequiredService<AuditSaveChangesInterceptor>())
              );
 
             //Register ASP.NET Core Identity with ApplicationUser and Roles backed by AppDbContext
