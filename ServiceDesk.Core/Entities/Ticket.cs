@@ -40,7 +40,7 @@ namespace ServiceDesk.Core.Entities
         public DateTime? SlaDueAt { get; set; }
         public bool IsSlaBreached { get; set; } = false;
 
-        //Mapped too SQL Server 'rowversion' for for optimistic concurrency control,
+        //Mapped to SQL Server 'rowversion' for optimistic concurrency control,
         // preventing two agents from silently overwriting each other's updates
         public byte[] RowVersion { get; set; } = [];
 

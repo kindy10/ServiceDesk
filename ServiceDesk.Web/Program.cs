@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using ServiceDesk.Infrastructure.Data;
 using Microsoft.AspNetCore.Identity;
 using ServiceDesk.Infrastructure.Identity;
+using ServiceDesk.Core.Constants;
 
 namespace ServiceDesk.Web
 {
@@ -33,6 +34,24 @@ namespace ServiceDesk.Web
                 .AddEntityFrameworkStores<AppDbContext>()
                 .AddDefaultTokenProviders();
 
+            //Tell ASP.NET Core where to send users when they need to log in or don't have access to a page
+            builder.Services.ConfigureApplicationCookie(options =>
+            {
+                options.LoginPath = "/Account/Login";
+                options.LogoutPath = "/Account/Logout";
+                options.AccessDeniedPath = "/Account/AccessDenied";
+                options.SlidingExpiration = true;
+                options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
+                options.Cookie.HttpOnly = true; //Helps protect the login cookie from JavaScript access
+            });
+
+            //Register role-based acces policies used by [Authorize(Policy= ....)] 
+            builder.Services.AddAuthorization(options =>
+            {
+                options.AddPolicy(AppPolicies.AdminOnly, policy => policy.RequireRole(AppRoles.Admin));
+                options.AddPolicy(AppPolicies.AgentOrAdmin, policy => policy.RequireRole(AppRoles.Admin, AppRoles.Agent ));
+                options.AddPolicy(AppPolicies.AuthenticatedUser, policy => policy.RequireAuthenticatedUser());
+            });
 
             var app = builder.Build();
 
@@ -54,7 +73,7 @@ namespace ServiceDesk.Web
             app.UseRouting();
 
             //Authentication & Authorization
-            app.UseAuthentication(); //Must come before UseAuthorization
+            app.UseAuthentication(); //Must come before  Authorization
 
             app.UseAuthorization();
 

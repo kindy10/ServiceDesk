@@ -1,0 +1,85 @@
+﻿@model ServiceDesk.Web.ViewModels.Account.LoginViewModel
+@using ServiceDesk.Core.Constants
+
+@{
+    ViewData["Title"] = "Sign In";
+    var showDemoLogins = ViewBag.ShowDemoLogins as bool? ?? false;
+}
+
+<div class="row justify-content-center align-items-center py-5">
+    <div class="col-md-6 col-lg-5 col-xl-4">
+        <div class="card shadow-sm border-0 rounded-3">
+            <div class="card-body p-4">
+                <div class="text-center mb-4">
+                    <h3 class="fw-bold mb-1">ServiceDesk</h3>
+                    <p class="text-muted small mb-0">IT Service Desk &amp; Incident Management</p>
+                </div>
+
+                <!-- Standard email & password login form -->
+                <form asp-action="Login" method="post" novalidate>
+                    <input asp-for="ReturnUrl" type="hidden" />
+
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small" role="alert"></div>
+
+                    <div class="mb-3">
+                        <label asp-for="Email" class="form-label fw-semibold small"></label>
+                        <input asp-for="Email" class="form-control" placeholder="name@servicedesk.local" autocomplete="username" />
+                        <span asp-validation-for="Email" class="text-danger small"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Password" class="form-label fw-semibold small"></label>
+                        <input asp-for="Password" class="form-control" placeholder="Enter your password" autocomplete="current-password" />
+                        <span asp-validation-for="Password" class="text-danger small"></span>
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input asp-for="RememberMe" class="form-check-input" />
+                        <label asp-for="RememberMe" class="form-check-label small"></label>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100 fw-semibold">
+                        Sign In
+                    </button>
+                </form>
+
+                @if (showDemoLogins)
+                {
+                    <!-- One-click demo role buttons (visible only in Development mode) -->
+                    <hr class="my-4" />
+                    <p class="text-center text-muted small fw-semibold mb-2">Quick Demo Sign-In</p>
+
+                    <div class="d-grid gap-2">
+                        <form asp-action="DemoLogin" method="post">
+                            <input type="hidden" name="role" value="@AppRoles.Admin" />
+                            <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                            <button type="submit" class="btn btn-outline-dark btn-sm w-100">
+                                Sign in as <strong>Admin</strong> (Mamdou Kindy)
+                            </button>
+                        </form>
+
+                        <form asp-action="DemoLogin" method="post">
+                            <input type="hidden" name="role" value="@AppRoles.Agent" />
+                            <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                            <button type="submit" class="btn btn-outline-primary btn-sm w-100">
+                                Sign in as <strong>IT Agent</strong> (Oguzhan Demircan )
+                            </button>
+                        </form>
+
+                        <form asp-action="DemoLogin" method="post">
+                            <input type="hidden" name="role" value="@AppRoles.Employee" />
+                            <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                            <button type="submit" class="btn btn-outline-secondary btn-sm w-100">
+                                Sign in as <strong>Employee</strong> (Habib Yussuf)
+                            </button>
+                        </form>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
