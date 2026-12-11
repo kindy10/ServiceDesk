@@ -1,0 +1,97 @@
+﻿@using ServiceDesk.Core.Constants
+
+@{
+    // Read current route values so we can highlight the active menu link
+    var currentArea = ViewContext.RouteData.Values["area"]?.ToString() ?? string.Empty;
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? string.Empty;
+
+    bool IsActive(string controller, string? action = null, string area = "")
+    {
+        var areaMatches = string.Equals(currentArea, area, StringComparison.OrdinalIgnoreCase);
+        var controllerMatches = string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase);
+        var actionMatches = action is null || string.Equals(currentAction, action, StringComparison.OrdinalIgnoreCase);
+        return areaMatches && controllerMatches && actionMatches;
+    }
+
+    var isAdmin = User.IsInRole(AppRoles.Admin);
+    var isAgent = User.IsInRole(AppRoles.Agent);
+}
+
+<!-- Responsive sidebar: docked on desktop (lg+), slide-out drawer on smaller screens -->
+<aside id="sdSidebar" class="sd-sidebar offcanvas-lg offcanvas-start d-flex flex-column" tabindex="-1" aria-label="Sidebar Navigation">
+    <!-- Brand header -->
+    <div class="sd-sidebar-brand d-flex align-items-center justify-content-between">
+        <a asp-area="" asp-controller="Home" asp-action="Index" class="text-decoration-none text-white d-flex align-items-center gap-2">
+            <span class="bg-primary rounded-2 d-inline-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
+                <i class="bi bi-headset fs-6 text-white"></i>
+            </span>
+            <span class="fw-bold fs-5 tracking-tight">ServiceDesk</span>
+        </a>
+        <button type="button" class="btn-close btn-close-white d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#sdSidebar" aria-label="Close"></button>
+    </div>
+
+    <!-- Navigation links grouped by role -->
+    <nav class="nav flex-column flex-grow-1 py-2 overflow-y-auto">
+        <div class="sd-nav-label">Workspace</div>
+
+        <a asp-area="" asp-controller="Home" asp-action="Index"
+           class="nav-link @(IsActive("Home", "Index") ? "active" : "")">
+            <i class="bi bi-house-door"></i>
+            <span>Help Center</span>
+        </a>
+
+        <a asp-area="" asp-controller="Tickets" asp-action="MyTickets"
+           class="nav-link @(IsActive("Tickets", "MyTickets") ? "active" : "")">
+            <i class="bi bi-ticket-perforated"></i>
+            <span>My Tickets</span>
+        </a>
+
+        @if (isAgent || isAdmin)
+        {
+            <!-- IT Support queue links visible to Agents and Admins -->
+            <div class="sd-nav-label">IT Support</div>
+
+            <a asp-area="" asp-controller="Tickets" asp-action="Index"
+               class="nav-link @(IsActive("Tickets", "Index") ? "active" : "")">
+                <i class="bi bi-inboxes"></i>
+                <span>Ticket Queue</span>
+            </a>
+        }
+
+        @if (isAdmin)
+        {
+            <!-- Admin Area links (wired up in feat/admin-area-theme and Phase 4) -->
+            <div class="sd-nav-label">Administration</div>
+
+            <a asp-area="Admin" asp-controller="Dashboard" asp-action="Index"
+               class="nav-link @(IsActive("Dashboard", "Index", "Admin") ? "active" : "")">
+                <i class="bi bi-speedometer2"></i>
+                <span>Admin Dashboard</span>
+            </a>
+
+            <a asp-area="Admin" asp-controller="Categories" asp-action="Index"
+               class="nav-link @(IsActive("Categories", area: "Admin") ? "active" : "")">
+                <i class="bi bi-tags"></i>
+                <span>Categories</span>
+            </a>
+
+            <a asp-area="Admin" asp-controller="SlaPolicies" asp-action="Index"
+               class="nav-link @(IsActive("SlaPolicies", area: "Admin") ? "active" : "")">
+                <i class="bi bi-clock-history"></i>
+                <span>SLA Policies</span>
+            </a>
+
+            <a asp-area="Admin" asp-controller="Users" asp-action="Index"
+               class="nav-link @(IsActive("Users", area: "Admin") ? "active" : "")">
+                <i class="bi bi-people"></i>
+                <span>Users</span>
+            </a>
+        }
+    </nav>
+
+    <!-- Footer version tag -->
+    <div class="p-3 border-top border-secondary border-opacity-25 small text-secondary">
+        <i class="bi bi-shield-check me-1"></i> ServiceDesk IT Portal
+    </div>
+</aside>
