@@ -1,4 +1,4 @@
-html {
+/*html {
   font-size: 14px;
 }
 
@@ -35,4 +35,107 @@ body {
 
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
   text-align: start;
+}
+*/
+
+/* Core color variables matching the ServiceDesk design */
+:root {
+    --sd-sidebar-bg: #1e293b;
+    --sd-sidebar-hover: #334155;
+    --sd-sidebar-text: #cbd5e1;
+    --sd-accent: #2563eb;
+    --sd-workspace-bg: #f8fafc;
+    --sd-sidebar-width: 250px;
+}
+
+html, body {
+    height: 100%;
+    background-color: var(--sd-workspace-bg);
+    color: #0f172a;
+}
+
+/* Main authenticated shell: sidebar on the left, content on the right */
+.sd-shell {
+    display: flex;
+    min-height: 100vh;
+}
+
+/* Dark slate sidebar (fixed width on desktop, slide-out offcanvas on mobile) */
+.sd-sidebar {
+    background-color: var(--sd-sidebar-bg);
+    color: var(--sd-sidebar-text);
+    width: var(--sd-sidebar-width);
+}
+
+@media (min-width: 992px) {
+    .sd-sidebar.offcanvas-lg {
+        width: var(--sd-sidebar-width);
+        flex-shrink: 0;
+        position: sticky;
+        top: 0;
+        height: 100vh;
+    }
+}
+
+.sd-sidebar-brand {
+    padding: 1.15rem 1.25rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sd-nav-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #64748b;
+    padding: 1rem 1.25rem 0.35rem;
+}
+
+.sd-sidebar .nav-link {
+    color: var(--sd-sidebar-text);
+    border-radius: 0.5rem;
+    padding: 0.55rem 0.9rem;
+    margin: 0.12rem 0.75rem;
+    font-size: 0.92rem;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+    .sd-sidebar .nav-link:hover {
+        background-color: var(--sd-sidebar-hover);
+        color: #ffffff;
+    }
+
+    .sd-sidebar .nav-link.active {
+        background-color: var(--sd-accent);
+        color: #ffffff;
+    }
+
+/* Right-hand column holding the top bar and page body */
+.sd-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.sd-topbar {
+    background-color: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+    min-height: 64px;
+}
+
+.sd-content {
+    flex: 1;
+    padding: 1.5rem;
+}
+
+/* Subtle card polish used across dashboards and ticket pages */
+.sd-card {
+    border: 1px solid #e2e8f0;
+    border-radius: 0.75rem;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }

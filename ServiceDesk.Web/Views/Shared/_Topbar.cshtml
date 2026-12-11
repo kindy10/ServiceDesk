@@ -1,0 +1,69 @@
+﻿@using Microsoft.AspNetCore.Identity
+@using ServiceDesk.Core.Constants
+@using ServiceDesk.Infrastructure.Identity
+@inject UserManager<ApplicationUser> UserManager
+
+@{
+    // Look up the signed-in user so we can show their real FullName instead of just email
+    var currentUser = await UserManager.GetUserAsync(User);
+    var displayName = currentUser?.FullName ?? User.Identity?.Name ?? "User";
+
+    // Pick a clean badge label and color based on the user's highest role
+    var (roleLabel, roleBadgeClass) = User.IsInRole(AppRoles.Admin)
+        ? ("Admin", "bg-dark text-white")
+        : User.IsInRole(AppRoles.Agent)
+            ? ("IT Agent", "bg-primary-subtle text-primary")
+            : ("Employee", "bg-secondary-subtle text-secondary");
+}
+
+<header class="sd-topbar px-3 px-lg-4 py-2 d-flex align-items-center justify-content-between gap-3 sticky-top">
+    <!-- Left side: mobile sidebar toggle + quick search -->
+    <div class="d-flex align-items-center gap-2 flex-grow-1">
+        <button class="btn btn-outline-secondary btn-sm d-lg-none" type="button"
+                data-bs-toggle="offcanvas" data-bs-target="#sdSidebar" aria-controls="sdSidebar"
+                aria-label="Open navigation menu">
+            <i class="bi bi-list fs-5"></i>
+        </button>
+
+        <form asp-area="" asp-controller="Tickets" asp-action="Index" method="get"
+              class="d-none d-md-flex align-items-center flex-grow-1" style="max-width: 380px;">
+            <div class="input-group input-group-sm">
+                <span class="input-group-text bg-light border-end-0 text-muted">
+                    <i class="bi bi-search"></i>
+                </span>
+                <input type="search" name="search" class="form-control bg-light border-start-0"
+                       placeholder="Search tickets by number or title..." aria-label="Search tickets" />
+            </div>
+        </form>
+    </div>
+
+    <!-- Right side: New Ticket CTA, notification bell, user info, and POST Logout -->
+    <div class="d-flex align-items-center gap-2 gap-md-3">
+        <a asp-area="" asp-controller="Tickets" asp-action="Create" class="btn btn-primary btn-sm fw-semibold px-3">
+            <i class="bi bi-plus-lg me-1"></i>
+            <span class="d-none d-sm-inline">New Ticket</span>
+        </a>
+
+        <!-- Notification bell placeholder (wired to SignalR in Phase 5) -->
+        <button type="button" class="btn btn-light btn-sm position-relative border" title="Notifications" aria-label="Notifications">
+            <i class="bi bi-bell"></i>
+            <span id="sdNotificationBadge" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger d-none">0</span>
+        </button>
+
+        <!-- Current user identity -->
+        <div class="d-none d-sm-flex flex-column text-end lh-sm">
+            <span class="fw-semibold small">@displayName</span>
+            <span>
+                <span class="badge @roleBadgeClass" style="font-size: 0.68rem;">@roleLabel</span>
+            </span>
+        </div>
+
+        <!-- Secure POST logout button (always specifies asp-area="" so it works from any Area) -->
+        <form asp-area="" asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+            <button type="submit" class="btn btn-outline-danger btn-sm" title="Sign Out">
+                <i class="bi bi-box-arrow-right"></i>
+                <span class="d-none d-md-inline ms-1">Logout</span>
+            </button>
+        </form>
+    </div>
+</header>
