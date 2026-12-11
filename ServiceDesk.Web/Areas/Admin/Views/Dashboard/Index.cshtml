@@ -1,0 +1,119 @@
+﻿@model AdminDashboardViewModel
+
+@{
+    ViewData["Title"] = "Dashboard";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h4 class="fw-bold mb-1">Admin Dashboard</h4>
+        <p class="text-muted small mb-0">
+            Manage support categories, SLA response rules, and user accounts. Changes made here apply across the public Help Center immediately.
+        </p>
+    </div>
+    <a asp-area="" asp-controller="Tickets" asp-action="Index" class="btn btn-primary btn-sm px-3 fw-semibold">
+        <i class="bi bi-inboxes me-1"></i> Open Ticket Queue
+    </a>
+</div>
+
+@* TODO (after feat/alerts-and-role-landing is merged): render @await Component.InvokeAsync("KpiSummary") here *@
+
+<!-- System Configuration Overview Cards (live SQL Server counts) -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="admin-card p-3 h-100 d-flex align-items-center justify-content-between">
+            <div>
+                <div class="text-muted small fw-semibold">Total Tickets</div>
+                <div class="fs-3 fw-bold">@Model.TotalTickets</div>
+                <div class="small text-muted">Logged in SQL Server</div>
+            </div>
+            <div class="admin-icon-box bg-primary-subtle text-primary">
+                <i class="bi bi-ticket-detailed"></i>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="admin-card p-3 h-100 d-flex align-items-center justify-content-between">
+            <div>
+                <div class="text-muted small fw-semibold">Active Categories</div>
+                <div class="fs-3 fw-bold">@Model.ActiveCategories <span class="fs-6 text-muted fw-normal">/ @Model.TotalCategories</span></div>
+                <div class="small text-muted">Visible on Public Site</div>
+            </div>
+            <div class="admin-icon-box bg-success-subtle text-success">
+                <i class="bi bi-tags"></i>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="admin-card p-3 h-100 d-flex align-items-center justify-content-between">
+            <div>
+                <div class="text-muted small fw-semibold">SLA Policies</div>
+                <div class="fs-3 fw-bold">@Model.SlaPolicyCount</div>
+                <div class="small text-muted">Priority target rules</div>
+            </div>
+            <div class="admin-icon-box bg-warning-subtle text-warning">
+                <i class="bi bi-clock-history"></i>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="admin-card p-3 h-100 d-flex align-items-center justify-content-between">
+            <div>
+                <div class="text-muted small fw-semibold">Active Users</div>
+                <div class="fs-3 fw-bold">@Model.ActiveUsers <span class="fs-6 text-muted fw-normal">/ @Model.TotalUsers</span></div>
+                <div class="small text-muted">Employees, Agents &amp; Admins</div>
+            </div>
+            <div class="admin-icon-box bg-info-subtle text-info">
+                <i class="bi bi-people"></i>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Management Panels (CRUD controllers built in Phase 4) -->
+<div class="row g-3">
+    <div class="col-md-4">
+        <div class="admin-card p-4 h-100 d-flex flex-column justify-content-between">
+            <div>
+                <h6 class="fw-bold mb-1"><i class="bi bi-tags text-primary me-2"></i>Support Categories</h6>
+                <p class="text-muted small mb-3">
+                    Create, rename, or deactivate IT support categories shown in the ticket submission form and public Help Center.
+                </p>
+            </div>
+            <a asp-area="Admin" asp-controller="Categories" asp-action="Index" class="btn btn-outline-primary btn-sm align-self-start">
+                Manage Categories <i class="bi bi-arrow-right ms-1"></i>
+            </a>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="admin-card p-4 h-100 d-flex flex-column justify-content-between">
+            <div>
+                <h6 class="fw-bold mb-1"><i class="bi bi-clock-history text-warning me-2"></i>SLA Response Targets</h6>
+                <p class="text-muted small mb-3">
+                    Adjust first-response and resolution hour targets for Critical, High, Medium, and Low priority incidents.
+                </p>
+            </div>
+            <a asp-area="Admin" asp-controller="SlaPolicies" asp-action="Index" class="btn btn-outline-primary btn-sm align-self-start">
+                Configure SLAs <i class="bi bi-arrow-right ms-1"></i>
+            </a>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="admin-card p-4 h-100 d-flex flex-column justify-content-between">
+            <div>
+                <h6 class="fw-bold mb-1"><i class="bi bi-people text-success me-2"></i>Users &amp; Roles</h6>
+                <p class="text-muted small mb-3">
+                    Assign Employee, IT Agent, or Admin roles and deactivate accounts without losing historical audit records.
+                </p>
+            </div>
+            <a asp-area="Admin" asp-controller="Users" asp-action="Index" class="btn btn-outline-primary btn-sm align-self-start">
+                Manage Users <i class="bi bi-arrow-right ms-1"></i>
+            </a>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,72 @@
+﻿@{
+    // Highlight whichever Admin controller is currently open
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
+
+    bool IsAdminActive(string controller) =>
+        string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase);
+}
+
+<aside id="adminSidebar" class="admin-sidebar offcanvas-lg offcanvas-start d-flex flex-column" tabindex="-1" aria-label="Admin Navigation">
+    <!-- Admin brand header -->
+    <div class="admin-sidebar-brand d-flex align-items-center justify-content-between">
+        <a asp-area="Admin" asp-controller="Dashboard" asp-action="Index" class="text-decoration-none text-white d-flex align-items-center gap-2">
+            <span class="rounded-2 d-inline-flex align-items-center justify-content-center" style="width: 34px; height: 34px; background-color: #4f46e5;">
+                <i class="bi bi-shield-lock-fill text-white"></i>
+            </span>
+            <div class="lh-1">
+                <div class="fw-bold fs-6">ServiceDesk</div>
+                <small class="text-info" style="font-size: 0.68rem; letter-spacing: 0.08em;">ADMIN CONSOLE</small>
+            </div>
+        </a>
+        <button type="button" class="btn-close btn-close-white d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#adminSidebar" aria-label="Close"></button>
+    </div>
+
+    <!-- Admin menu sections -->
+    <nav class="nav flex-column flex-grow-1 py-2 overflow-y-auto">
+        <div class="admin-nav-heading">Overview</div>
+
+        <a asp-area="Admin" asp-controller="Dashboard" asp-action="Index"
+           class="nav-link @(IsAdminActive("Dashboard") ? "active" : "")">
+            <i class="bi bi-speedometer2"></i>
+            <span>Dashboard</span>
+        </a>
+
+        <div class="admin-nav-heading">Configuration</div>
+
+        <a asp-area="Admin" asp-controller="Categories" asp-action="Index"
+           class="nav-link @(IsAdminActive("Categories") ? "active" : "")">
+            <i class="bi bi-tags"></i>
+            <span>Categories</span>
+        </a>
+
+        <a asp-area="Admin" asp-controller="SlaPolicies" asp-action="Index"
+           class="nav-link @(IsAdminActive("SlaPolicies") ? "active" : "")">
+            <i class="bi bi-clock-history"></i>
+            <span>SLA Policies</span>
+        </a>
+
+        <a asp-area="Admin" asp-controller="Users" asp-action="Index"
+           class="nav-link @(IsAdminActive("Users") ? "active" : "")">
+            <i class="bi bi-people"></i>
+            <span>User Management</span>
+        </a>
+
+        <div class="admin-nav-heading">Shortcuts</div>
+
+        <!-- Always specify asp-area="" when linking outside Areas/Admin -->
+        <a asp-area="" asp-controller="Tickets" asp-action="Index" class="nav-link">
+            <i class="bi bi-inboxes"></i>
+            <span>IT Ticket Queue</span>
+        </a>
+
+        <a asp-area="" asp-controller="Home" asp-action="Index" class="nav-link">
+            <i class="bi bi-box-arrow-up-right"></i>
+            <span>View Public Site</span>
+        </a>
+    </nav>
+
+    <div class="p-3 border-top border-secondary border-opacity-25 small text-secondary d-flex align-items-center justify-content-between">
+        <span><i class="bi bi-database-check me-1"></i> SQL Server</span>
+        <span class="badge bg-secondary bg-opacity-25 text-light">.NET 11</span>
+    </div>
+</aside>

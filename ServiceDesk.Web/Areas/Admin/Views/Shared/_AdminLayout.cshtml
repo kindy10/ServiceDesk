@@ -1,0 +1,91 @@
+﻿@using Microsoft.AspNetCore.Identity
+@using ServiceDesk.Infrastructure.Identity
+@inject UserManager<ApplicationUser> UserManager
+
+@{
+    var currentUser = await UserManager.GetUserAsync(User);
+    var displayName = currentUser?.FullName ?? User.Identity?.Name ?? "Administrator";
+    var pageTitle = ViewData["Title"]?.ToString() ?? "Admin Dashboard";
+}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@pageTitle - ServiceDesk Admin</title>
+
+    <!-- Bootstrap 5, Bootstrap Icons, DataTables (ready for Phase 4 CRUD tables), and Admin Theme CSS -->
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="https://cdn.datatables.net/2.1.8/css/dataTables.bootstrap5.min.css" />
+    <link rel="stylesheet" href="~/css/admin.css" asp-append-version="true" />
+    @await RenderSectionAsync("Styles", required: false)
+</head>
+<body>
+    <div class="admin-shell">
+        <partial name="_AdminSidebar" />
+
+        <div class="admin-main">
+            <!-- Admin top bar with mobile drawer toggle, breadcrumb, Public Site shortcut, and Logout -->
+            <header class="admin-topbar px-3 px-lg-4 py-2 d-flex align-items-center justify-content-between gap-3 sticky-top">
+                <div class="d-flex align-items-center gap-2">
+                    <button class="btn btn-outline-secondary btn-sm d-lg-none" type="button"
+                            data-bs-toggle="offcanvas" data-bs-target="#adminSidebar" aria-controls="adminSidebar"
+                            aria-label="Open admin menu">
+                        <i class="bi bi-list fs-5"></i>
+                    </button>
+
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge admin-badge-console text-uppercase px-2 py-1">Admin Area</span>
+                        <span class="text-muted small d-none d-sm-inline">/</span>
+                        <span class="fw-semibold small d-none d-sm-inline">@pageTitle</span>
+                    </div>
+                </div>
+
+                <div class="d-flex align-items-center gap-2 gap-md-3">
+                    <a asp-area="" asp-controller="Home" asp-action="Index" class="btn btn-outline-secondary btn-sm d-none d-md-inline-flex align-items-center gap-1">
+                        <i class="bi bi-globe2"></i>
+                        <span>Public Site</span>
+                    </a>
+
+                    <div class="d-none d-sm-flex flex-column text-end lh-sm">
+                        <span class="fw-semibold small">@displayName</span>
+                        <small class="text-muted" style="font-size: 0.72rem;">System Administrator</small>
+                    </div>
+
+                    <!-- Must set asp-area="" so Logout posts to root /Account/Logout -->
+                    <form asp-area="" asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                        <button type="submit" class="btn btn-outline-danger btn-sm" title="Sign Out">
+                            <i class="bi bi-box-arrow-right"></i>
+                            <span class="d-none d-md-inline ms-1">Logout</span>
+                        </button>
+                    </form>
+                </div>
+            </header>
+
+            <!-- Main Admin content area -->
+            <main role="main" class="admin-content">
+                @RenderBody()
+            </main>
+
+            <footer class="px-4 py-2 border-top bg-white text-muted small d-flex justify-content-between">
+                <span>ServiceDesk Administration Panel</span>
+                <span>&copy; @DateTime.Now.Year</span>
+            </footer>
+        </div>
+    </div>
+
+    <!-- Core scripts: jQuery, Bootstrap 5, DataTables, SweetAlert2, and shared confirm helper -->
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.datatables.net/2.1.8/js/dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/2.1.8/js/dataTables.bootstrap5.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+
+    @* TODO (after feat/alerts-and-role-landing is merged): add <partial name="_Alerts" /> right here *@
+
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>
