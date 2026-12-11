@@ -27,6 +27,7 @@
 
                 <footer class="px-4 py-2 border-top bg-white text-muted small d-flex justify-content-between">
                     <span>&copy; @DateTime.Now.Year ServiceDesk IT Incident Management</span>
+                    <span>.NET 11 MVC</span>
                 </footer>
             </div>
         </div>
@@ -62,11 +63,12 @@
         </div>
     }
 
-    <!-- Core JS libraries: jQuery, Bootstrap 5, SweetAlert2, and shared app scripts -->
+    <!-- Core JS libraries: jQuery, Bootstrap 5, SweetAlert2, shared confirm helper, and TempData toast alerts -->
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+    <partial name="_Alerts" />
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

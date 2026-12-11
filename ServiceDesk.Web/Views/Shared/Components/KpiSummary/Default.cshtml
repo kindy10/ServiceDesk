@@ -1,0 +1,64 @@
+﻿@model ServiceDesk.Web.ViewModels.Dashboard.KpiSummaryViewModel
+
+<!-- Reusable 4-card KPI strip rendered by KpiSummaryViewComponent -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card sd-card h-100 border-start border-4 border-primary">
+            <div class="card-body d-flex align-items-center justify-content-between">
+                <div>
+                    <div class="text-muted small fw-semibold">Open Tickets</div>
+                    <div class="fs-3 fw-bold text-primary">@Model.OpenTickets</div>
+                    <div class="small text-muted">Active incidents</div>
+                </div>
+                <span class="rounded-3 bg-primary-subtle text-primary d-inline-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
+                    <i class="bi bi-ticket-perforated fs-5"></i>
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card sd-card h-100 border-start border-4 border-warning">
+            <div class="card-body d-flex align-items-center justify-content-between">
+                <div>
+                    <div class="text-muted small fw-semibold">Unassigned</div>
+                    <div class="fs-3 fw-bold text-warning">@Model.UnassignedTickets</div>
+                    <div class="small text-muted">Waiting for an agent</div>
+                </div>
+                <span class="rounded-3 bg-warning-subtle text-warning d-inline-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
+                    <i class="bi bi-person-exclamation fs-5"></i>
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card sd-card h-100 border-start border-4 border-danger">
+            <div class="card-body d-flex align-items-center justify-content-between">
+                <div>
+                    <div class="text-muted small fw-semibold">SLA Breached</div>
+                    <div class="fs-3 fw-bold text-danger">@Model.SlaBreachedTickets</div>
+                    <div class="small text-muted">Past target deadline</div>
+                </div>
+                <span class="rounded-3 bg-danger-subtle text-danger d-inline-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
+                    <i class="bi bi-exclamation-triangle fs-5"></i>
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card sd-card h-100 border-start border-4 border-success">
+            <div class="card-body d-flex align-items-center justify-content-between">
+                <div>
+                    <div class="text-muted small fw-semibold">Resolved Today</div>
+                    <div class="fs-3 fw-bold text-success">@Model.ResolvedToday</div>
+                    <div class="small text-muted">Completed since midnight UTC</div>
+                </div>
+                <span class="rounded-3 bg-success-subtle text-success d-inline-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
+                    <i class="bi bi-check-circle fs-5"></i>
+                </span>
+            </div>
+        </div>
+    </div>
+</div>
