@@ -1,0 +1,46 @@
+﻿@{
+    // Map standard TempData keys to their SweetAlert2 icon types
+    var alerts = new List<(string Icon, string Message)>();
+
+    if (TempData["Success"] is string success && !string.IsNullOrWhiteSpace(success))
+        alerts.Add(("success", success));
+
+    if (TempData["Error"] is string error && !string.IsNullOrWhiteSpace(error))
+        alerts.Add(("error", error));
+
+    if (TempData["Warning"] is string warning && !string.IsNullOrWhiteSpace(warning))
+        alerts.Add(("warning", warning));
+
+    if (TempData["Info"] is string info && !string.IsNullOrWhiteSpace(info))
+        alerts.Add(("info", info));
+}
+
+@if (alerts.Count > 0)
+{
+    <script>
+        $(function () {
+            const toast = Swal.mixin({
+                toast: true,
+                position: "top-end",
+                showConfirmButton: false,
+                timer: 3500,
+                timerProgressBar: true,
+                didOpen: function (toastEl) {
+                    toastEl.onmouseenter = Swal.stopTimer;
+                    toastEl.onmouseleave = Swal.resumeTimer;
+                }
+            });
+
+                    @foreach (var alert in alerts)
+                {
+                    // Json.Serialize safely escapes quotes and prevents script injection
+                    <text>
+                        toast.fire({
+                            icon: @Html.Raw(Json.Serialize(alert.Icon)),
+                            title: @Html.Raw(Json.Serialize(alert.Message))
+                                });
+                </text>
+            }
+                });
+    </script>
+}

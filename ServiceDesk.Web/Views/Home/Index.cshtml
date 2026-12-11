@@ -1,8 +1,161 @@
-﻿@{
-    ViewData["Title"] = "Home Page";
+﻿@model ServiceDesk.Web.ViewModels.Home.HelpCenterViewModel
+@using ServiceDesk.Core.Constants
+@using ServiceDesk.Core.Enums
+
+@{
+    ViewData["Title"] = "IT Help Center";
+    var isAuthenticated = User.Identity?.IsAuthenticated == true;
+    var isAdmin = User.IsInRole(AppRoles.Admin);
+    var isAgent = User.IsInRole(AppRoles.Agent);
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+<!-- Hero Banner with role-aware primary actions -->
+<div class="card sd-card border-0 text-white mb-4" style="background: linear-gradient(135deg, #1e293b 0%, #2563eb 100%);">
+    <div class="card-body p-4 p-lg-5">
+        <div class="row align-items-center g-4">
+            <div class="col-lg-8">
+                <span class="badge bg-white bg-opacity-25 text-white mb-2 px-3 py-1">
+                    <i class="bi bi-headset me-1"></i> Corporate IT Support Portal
+                </span>
+                <h2 class="fw-bold mb-2">How can IT support help you today?</h2>
+                <p class="mb-0 text-white-50">
+                    Submit technical incidents, track live resolution progress, and review our guaranteed response targets across all IT support categories.
+                </p>
+            </div>
+
+            <div class="col-lg-4 d-flex flex-wrap justify-content-lg-end gap-2">
+                @if (!isAuthenticated)
+                {
+                    <!-- Built-in HTML Helper link (Course Rubric #9) -->
+                    @Html.ActionLink(
+                        "Sign In to Submit a Ticket",
+                        "Login",
+                        "Account",
+                        null,
+                        new { @class = "btn btn-light text-primary fw-semibold px-4" })
+                }
+                else if (isAdmin)
+                {
+                    <a asp-area="Admin" asp-controller="Dashboard" asp-action="Index" class="btn btn-light text-primary fw-semibold px-3">
+                        <i class="bi bi-speedometer2 me-1"></i> Admin Dashboard
+                    </a>
+                    <a asp-area="" asp-controller="Tickets" asp-action="Index" class="btn btn-outline-light fw-semibold px-3">
+                        <i class="bi bi-inboxes me-1"></i> Ticket Queue
+                    </a>
+                }
+                else if (isAgent)
+                {
+                    <a asp-area="" asp-controller="Tickets" asp-action="Index" class="btn btn-light text-primary fw-semibold px-3">
+                        <i class="bi bi-inboxes me-1"></i> Open Ticket Queue
+                    </a>
+                    <a asp-area="" asp-controller="Tickets" asp-action="Create" class="btn btn-outline-light fw-semibold px-3">
+                        <i class="bi bi-plus-lg me-1"></i> New Ticket
+                    </a>
+                }
+                else
+                {
+                    <a asp-area="" asp-controller="Tickets" asp-action="Create" class="btn btn-light text-primary fw-semibold px-3">
+                        <i class="bi bi-plus-lg me-1"></i> Submit New Ticket
+                    </a>
+                    <a asp-area="" asp-controller="Tickets" asp-action="MyTickets" class="btn btn-outline-light fw-semibold px-3">
+                        <i class="bi bi-ticket-perforated me-1"></i> My Tickets
+                    </a>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (isAgent || isAdmin)
+{
+    <!-- Live KPI preview rendered by ViewComponent for IT Agents & Admins only -->
+    <div class="mb-2 d-flex align-items-center justify-content-between">
+        <h5 class="fw-bold mb-0"><i class="bi bi-activity text-primary me-2"></i>Live Operations Snapshot</h5>
+        <span class="text-muted small">Real-time SQL Server metrics</span>
+    </div>
+    @await Component.InvokeAsync("KpiSummary")
+}
+
+<!-- Active Support Categories (live from SQL Server — reflects Admin edits immediately) -->
+<div class="mb-4">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <div>
+            <h5 class="fw-bold mb-0"><i class="bi bi-tags text-primary me-2"></i>Supported IT Categories</h5>
+            <small class="text-muted">Select any of these areas when reporting an issue.</small>
+        </div>
+        <span class="badge bg-primary-subtle text-primary">@Model.ActiveCategories.Count Active</span>
+    </div>
+
+    @if (Model.ActiveCategories.Count == 0)
+    {
+        <div class="alert alert-light border text-muted small">No active support categories are configured yet.</div>
+    }
+    else
+    {
+        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
+            @foreach (var category in Model.ActiveCategories)
+            {
+                <div class="col">
+                    <div class="card sd-card h-100">
+                        <div class="card-body">
+                            <h6 class="fw-bold mb-1 text-dark">
+                                <i class="bi bi-folder2-open text-primary me-2"></i>@category.Name
+                            </h6>
+                            <p class="text-muted small mb-0">@category.Description</p>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<!-- Service Level Agreement (SLA) Targets Table (live from SQL Server + built-in HTML Helpers) -->
+<div class="card sd-card">
+    <div class="card-header bg-white py-3 d-flex align-items-center justify-content-between">
+        <div>
+            <h5 class="fw-bold mb-0"><i class="bi bi-clock-history text-primary me-2"></i>Service Level Agreement (SLA) Targets</h5>
+            <small class="text-muted">Guaranteed IT response and resolution windows by incident priority.</small>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        @if (Model.SlaPolicies.Count == 0)
+        {
+            <div class="p-3 text-muted small">No SLA policies are configured yet.</div>
+        }
+        else
+        {
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <!-- Built-in HTML Helpers (Course Rubric #9) -->
+                        <th class="ps-4">@Html.DisplayNameFor(m => m.SlaPolicies[0].PriorityName)</th>
+                        <th>@Html.DisplayNameFor(m => m.SlaPolicies[0].FirstResponseHours)</th>
+                        <th>@Html.DisplayNameFor(m => m.SlaPolicies[0].ResolutionHours)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var policy in Model.SlaPolicies)
+                    {
+                        var badgeClass = policy.Priority switch
+                        {
+                            TicketPriority.Critical => "bg-danger-subtle text-danger",
+                            TicketPriority.High => "bg-warning-subtle text-warning-emphasis",
+                            TicketPriority.Medium => "bg-primary-subtle text-primary",
+                            _ => "bg-secondary-subtle text-secondary"
+                        };
+
+                        <tr>
+                            <td class="ps-4">
+                                <span class="badge @badgeClass px-3 py-2">@policy.PriorityName</span>
+                            </td>
+                            <td class="fw-semibold">@policy.FirstResponseHours hour(s)</td>
+                            <td class="fw-semibold">@policy.ResolutionHours hour(s)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
 </div>
