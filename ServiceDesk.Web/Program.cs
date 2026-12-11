@@ -90,6 +90,13 @@ namespace ServiceDesk.Web
             app.UseAuthorization();
 
             app.MapStaticAssets();
+
+            //Enable ASP.NET Core Areas(e.g., /Admin/Dashboard, /Admin/Categories)
+            //Must be registered before the default route
+            app.MapControllerRoute(
+                name: "areas",
+                pattern: "{area:exists}/{controller=Dashboard}/{action=Index}/{id?}");
+
             app.MapControllerRoute(
                 name: "default",
                 pattern: "{controller=Home}/{action=Index}/{id?}")
