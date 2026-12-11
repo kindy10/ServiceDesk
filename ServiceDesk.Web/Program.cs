@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Identity;
 using ServiceDesk.Infrastructure.Identity;
 using ServiceDesk.Core.Constants;
 using ServiceDesk.Core.Interfaces;
+using ServiceDesk.Infrastructure.Services;
 using ServiceDesk.Infrastructure.Data.Interceptors;
 using ServiceDesk.Web.Services;
 
@@ -64,7 +65,13 @@ namespace ServiceDesk.Web
                 options.AddPolicy(AppPolicies.AgentOrAdmin, policy => policy.RequireRole(AppRoles.Admin, AppRoles.Agent ));
                 options.AddPolicy(AppPolicies.AuthenticatedUser, policy => policy.RequireAuthenticatedUser());
             });
-
+            // Register core ticketing and private local file-storage services
+            builder.Services.AddScoped<ITicketService, TicketService>();
+            builder.Services.AddScoped<IFileStorageService>(_ =>
+            {
+                var uploadsPath = Path.Combine(builder.Environment.ContentRootPath, "App_Data", "Uploads");
+                return new LocalFileStorageService(uploadsPath);
+            });
             var app = builder.Build();
 
             //Seed starter roles , demo users, categories, SLA policies and sample tickets in development
