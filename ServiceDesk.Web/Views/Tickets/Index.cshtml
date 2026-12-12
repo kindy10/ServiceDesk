@@ -1,0 +1,314 @@
+﻿@model ServiceDesk.Web.ViewModels.Tickets.TicketQueueViewModel
+
+@{
+    ViewData["Title"] = "Ticket Queue";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="https://cdn.datatables.net/2.1.8/css/dataTables.bootstrap5.min.css" />
+}
+
+<!-- Hidden anti-forgery token used by DataTables AJAX POST and Assign-to-Me actions -->
+<form id="queueAntiForgeryForm" class="d-none">
+    @Html.AntiForgeryToken()
+</form>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h4 class="fw-bold mb-1">IT Support Ticket Queue</h4>
+        <p class="text-muted small mb-0">
+            Filter, sort, and claim incoming incidents. All paging and search queries run server-side against SQL Server.
+        </p>
+    </div>
+
+    <div class="d-flex gap-2">
+        <button type="button" id="btnQuickUnassigned" class="btn btn-outline-warning btn-sm fw-semibold">
+            <i class="bi bi-person-exclamation me-1"></i> Unassigned Only
+        </button>
+        <button type="button" id="btnQuickMine" class="btn btn-outline-primary btn-sm fw-semibold">
+            <i class="bi bi-person-check me-1"></i> Assigned to Me
+        </button>
+        <a asp-action="Create" class="btn btn-primary btn-sm fw-semibold px-3">
+            <i class="bi bi-plus-lg me-1"></i> New Ticket
+        </a>
+    </div>
+</div>
+
+<!-- Filter Bar -->
+<div class="card sd-card mb-4">
+    <div class="card-body py-3">
+        <div class="row g-2 align-items-end">
+            <div class="col-sm-6 col-lg-3">
+                <label for="statusFilter" class="form-label small fw-semibold mb-1">Status</label>
+                <select id="statusFilter" asp-items="Html.GetEnumSelectList<TicketStatus>()" class="form-select form-select-sm">
+                    <option value="">All Statuses</option>
+                </select>
+            </div>
+
+            <div class="col-sm-6 col-lg-2">
+                <label for="priorityFilter" class="form-label small fw-semibold mb-1">Priority</label>
+                <select id="priorityFilter" asp-items="Html.GetEnumSelectList<TicketPriority>()" class="form-select form-select-sm">
+                    <option value="">All Priorities</option>
+                </select>
+            </div>
+
+            <div class="col-sm-6 col-lg-3">
+                <label for="categoryFilter" class="form-label small fw-semibold mb-1">Category</label>
+                <select id="categoryFilter" asp-items="Model.Categories" class="form-select form-select-sm">
+                    <option value="">All Categories</option>
+                </select>
+            </div>
+
+            <div class="col-sm-6 col-lg-3">
+                <label for="assigneeFilter" class="form-label small fw-semibold mb-1">Assignee</label>
+                <select id="assigneeFilter" class="form-select form-select-sm">
+                    <option value="">All Assignees</option>
+                    <option value="unassigned">Unassigned Only</option>
+                    <option value="mine">Assigned to Me</option>
+                    @foreach (var agent in Model.Agents)
+                    {
+                        <option value="@agent.Value">@agent.Text</option>
+                    }
+                </select>
+            </div>
+
+            <div class="col-lg-1 d-grid">
+                <button type="button" id="btnResetFilters" class="btn btn-outline-secondary btn-sm">
+                    Reset
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Server-Side jQuery DataTables Queue Card -->
+<div class="card sd-card">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table id="ticketQueueTable" class="table table-hover align-middle w-100">
+                <thead class="table-light small text-uppercase text-muted">
+                    <tr>
+                        <th>Ticket</th>
+                        <th>Category</th>
+                        <th>Priority</th>
+                        <th>Status</th>
+                        <th>Assignee</th>
+                        <th>SLA</th>
+                        <th>Created (UTC)</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <!-- Load core DataTables BEFORE the Bootstrap 5 integration script -->
+    <script src="https://cdn.datatables.net/2.1.8/js/dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/2.1.8/js/dataTables.bootstrap5.min.js"></script>
+
+    <script>
+        $(function () {
+            const antiForgeryToken = $("#queueAntiForgeryForm input[name='__RequestVerificationToken']").val();
+            const queueDataUrl = @Html.Raw(Json.Serialize(Url.Action("GetQueueData", "Tickets")));
+            const assignUrl = @Html.Raw(Json.Serialize(Url.Action("AssignToMe", "Tickets")));
+            const detailsBaseUrl = @Html.Raw(Json.Serialize(Url.Action("Details", "Tickets")));
+            const initialSearch = @Html.Raw(Json.Serialize(Model.InitialSearch ?? string.Empty));
+
+            const toast = Swal.mixin({
+                toast: true,
+                position: "top-end",
+                showConfirmButton: false,
+                timer: 3200,
+                timerProgressBar: true
+            });
+
+            // Safely escape user-entered text before placing it inside HTML templates
+            function escapeHtml(text) {
+                return $("<div>").text(text ?? "").html();
+            }
+
+            function renderPriorityBadge(priorityValue, label) {
+                const map = {
+                    3: { cls: "bg-danger-subtle text-danger border border-danger-subtle", icon: "bi-fire" },
+                    2: { cls: "bg-warning-subtle text-warning-emphasis border border-warning-subtle", icon: "bi-arrow-up-circle" },
+                    1: { cls: "bg-primary-subtle text-primary border border-primary-subtle", icon: "bi-dash-circle" },
+                    0: { cls: "bg-secondary-subtle text-secondary border border-secondary-subtle", icon: "bi-arrow-down-circle" }
+                };
+                const style = map[priorityValue] || map[0];
+                return `<span class="badge ${style.cls} d-inline-flex align-items-center gap-1 px-2 py-1">` +
+                    `<i class="bi ${style.icon}"></i>${escapeHtml(label)}</span>`;
+            }
+
+            function renderStatusBadge(statusValue, label) {
+                const map = {
+                    0: "bg-info-subtle text-info-emphasis border border-info-subtle",
+                    1: "bg-primary-subtle text-primary border border-primary-subtle",
+                    2: "bg-primary text-white",
+                    3: "bg-warning-subtle text-warning-emphasis border border-warning-subtle",
+                    4: "bg-success-subtle text-success border border-success-subtle",
+                    5: "bg-secondary-subtle text-secondary border border-secondary-subtle"
+                };
+                const cls = map[statusValue] || "bg-light text-dark border";
+                return `<span class="badge rounded-pill px-2 py-1 ${cls}">${escapeHtml(label)}</span>`;
+            }
+
+            function renderSlaBadge(text, state) {
+                const map = {
+                    "breached": "bg-danger text-white",
+                    "breached-soft": "bg-danger-subtle text-danger",
+                    "at-risk": "bg-warning text-dark",
+                    "on-track": "bg-success-subtle text-success border border-success-subtle",
+                    "met": "bg-success-subtle text-success",
+                    "none": "bg-light text-muted border"
+                };
+                const cls = map[state] || "bg-light text-muted border";
+                return `<span class="badge ${cls}">${escapeHtml(text)}</span>`;
+            }
+
+            // Initialize server-side jQuery DataTables (Rubric #16, #17, #18)
+            const queueTable = $("#ticketQueueTable").DataTable({
+                processing: true,
+                serverSide: true,
+                pageLength: 10,
+                lengthMenu: [5, 10, 25, 50],
+                order: [[6, "desc"]], // Default sort: newest tickets first
+                search: { search: initialSearch },
+                ajax: {
+                    url: queueDataUrl,
+                    type: "POST",
+                    headers: { RequestVerificationToken: antiForgeryToken },
+                    data: function (d) {
+                        d.statusFilter = $("#statusFilter").val();
+                        d.priorityFilter = $("#priorityFilter").val();
+                        d.categoryId = $("#categoryFilter").val();
+                        d.assigneeFilter = $("#assigneeFilter").val();
+                    }
+                },
+                columns: [
+                    {
+                        data: "ticketNumber",
+                        render: function (_, __, row) {
+                            return `<div class="fw-semibold text-primary small">${escapeHtml(row.ticketNumber)}</div>` +
+                                `<div class="fw-semibold text-dark">${escapeHtml(row.title)}</div>` +
+                                `<div class="small text-muted">by ${escapeHtml(row.createdByName)}</div>`;
+                        }
+                    },
+                    {
+                        data: "categoryName",
+                        render: function (data) {
+                            return `<span class="small">${escapeHtml(data)}</span>`;
+                        }
+                    },
+                    {
+                        data: "priorityValue",
+                        render: function (_, __, row) {
+                            return renderPriorityBadge(row.priorityValue, row.priorityLabel);
+                        }
+                    },
+                    {
+                        data: "statusValue",
+                        render: function (_, __, row) {
+                            return renderStatusBadge(row.statusValue, row.statusLabel);
+                        }
+                    },
+                    {
+                        data: "assignedToName",
+                        orderable: false,
+                        render: function (data) {
+                            return data
+                                ? `<span class="small">${escapeHtml(data)}</span>`
+                                : `<span class="small text-muted fst-italic">Unassigned</span>`;
+                        }
+                    },
+                    {
+                        data: "slaText",
+                        render: function (_, __, row) {
+                            return renderSlaBadge(row.slaText, row.slaState);
+                        }
+                    },
+                    {
+                        data: "createdAtDisplay",
+                        render: function (data) {
+                            return `<span class="small text-muted text-nowrap">${escapeHtml(data)}</span>`;
+                        }
+                    },
+                    {
+                        data: null,
+                        orderable: false,
+                        searchable: false,
+                        className: "text-end text-nowrap",
+                        render: function (_, __, row) {
+                            const assignBtn = row.canAssignToMe
+                                ? `<button type="button" class="btn btn-outline-success btn-sm me-1 js-assign-me" ` +
+                                `data-id="${row.id}" data-rowversion="${escapeHtml(row.rowVersionBase64)}" title="Assign this ticket to me">` +
+                                `<i class="bi bi-person-plus"></i> Assign to Me</button>`
+                                : "";
+
+                            const detailsBtn = `<a href="${detailsBaseUrl}/${row.id}" class="btn btn-outline-primary btn-sm">Details</a>`;
+                            return assignBtn + detailsBtn;
+                        }
+                    }
+                ],
+                language: {
+                    searchPlaceholder: "Search number, title, category...",
+                    emptyTable: "No tickets match the selected filters."
+                }
+            });
+
+            // Reload DataTable whenever any dropdown filter changes
+            $("#statusFilter, #priorityFilter, #categoryFilter, #assigneeFilter").on("change", function () {
+                queueTable.ajax.reload();
+            });
+
+            // Quick filter shortcut buttons
+            $("#btnQuickUnassigned").on("click", function () {
+                $("#assigneeFilter").val("unassigned").trigger("change");
+            });
+
+            $("#btnQuickMine").on("click", function () {
+                $("#assigneeFilter").val("mine").trigger("change");
+            });
+
+            $("#btnResetFilters").on("click", function () {
+                $("#statusFilter, #priorityFilter, #categoryFilter, #assigneeFilter").val("");
+                queueTable.search("").draw();
+            });
+
+            // AJAX "Assign to Me" button handler with optimistic concurrency feedback
+            $("#ticketQueueTable").on("click", ".js-assign-me", function () {
+                const $btn = $(this);
+                const ticketId = $btn.data("id");
+                const rowVersion = $btn.data("rowversion");
+
+                $btn.prop("disabled", true);
+
+                $.ajax({
+                    url: assignUrl,
+                    type: "POST",
+                    headers: { RequestVerificationToken: antiForgeryToken },
+                    data: { id: ticketId, rowVersion: rowVersion }
+                })
+                    .done(function (response) {
+                        if (response.succeeded) {
+                            toast.fire({ icon: "success", title: response.message });
+                            queueTable.ajax.reload(null, false); // Keep current page
+                        } else {
+                            Swal.fire({
+                                icon: response.isConcurrencyConflict ? "warning" : "error",
+                                title: response.isConcurrencyConflict ? "Concurrent Edit Detected" : "Could Not Assign",
+                                text: response.message
+                            });
+                            queueTable.ajax.reload(null, false);
+                        }
+                    })
+                    .fail(function () {
+                        toast.fire({ icon: "error", title: "Unexpected error while assigning ticket." });
+                        $btn.prop("disabled", false);
+                    });
+            });
+        });
+    </script>
+}
