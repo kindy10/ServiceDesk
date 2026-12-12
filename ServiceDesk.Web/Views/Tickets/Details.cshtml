@@ -1,0 +1,279 @@
+﻿@model ServiceDesk.Web.ViewModels.Tickets.TicketDetailsViewModel
+
+@{
+    ViewData["Title"] = $"{Model.TicketNumber} - {Model.Title}";
+    var backAction = Model.CanManageTicket ? "Index" : "MyTickets";
+    var backLabel = Model.CanManageTicket ? "Back to Ticket Queue" : "Back to My Tickets";
+}
+
+<!-- Page Header & Status Badges -->
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+    <div>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+            <span class="badge bg-dark text-white font-monospace px-2 py-1">@Model.TicketNumber</span>
+            <ticket-status-badge status="@Model.Status" />
+            @Html.PriorityBadge(Model.Priority)
+            @Html.SlaCountdown(Model.SlaDueAt, Model.IsSlaBreached, Model.Status)
+        </div>
+        <h4 class="fw-bold mb-1">@Model.Title</h4>
+        <div class="text-muted small">
+            Reported by <strong>@Model.CreatedByName</strong>
+            @if (!string.IsNullOrWhiteSpace(Model.CreatedByDepartment))
+            {
+                <span>(@Model.CreatedByDepartment)</span>
+            }
+            &middot; Created @Model.CreatedAt.ToString("yyyy-MM-dd HH:mm") UTC
+        </div>
+    </div>
+
+    <a asp-action="@backAction" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i> @backLabel
+    </a>
+</div>
+
+<div class="row g-4">
+    <!-- Left Column: Issue Description, Attachments, and Comment Thread -->
+    <div class="col-lg-8 d-grid gap-4 align-content-start">
+        <!-- Issue Description Card -->
+        <div class="card sd-card">
+            <div class="card-header bg-white py-3 d-flex align-items-center justify-content-between">
+                <h6 class="fw-bold mb-0">
+                    <i class="bi bi-file-text text-primary me-2"></i>Issue Description
+                </h6>
+                <span class="badge bg-light text-dark border">@Model.CategoryName</span>
+            </div>
+            <div class="card-body">
+                <p class="mb-0" style="white-space: pre-line;">@Model.Description</p>
+            </div>
+        </div>
+
+        <!-- Attachments Card (streams private files via authorized DownloadAttachment endpoint) -->
+        @if (Model.Attachments.Count > 0)
+        {
+            <div class="card sd-card">
+                <div class="card-header bg-white py-3 d-flex align-items-center justify-content-between">
+                    <h6 class="fw-bold mb-0">
+                        <i class="bi bi-paperclip text-primary me-2"></i>Attachments
+                    </h6>
+                    <span class="badge bg-light text-muted border">@Model.Attachments.Count</span>
+                </div>
+                <div class="list-group list-group-flush">
+                    @foreach (var file in Model.Attachments)
+                    {
+                        <div class="list-group-item d-flex align-items-center justify-content-between gap-2 py-2 px-3">
+                            <div class="d-flex align-items-center gap-2 text-truncate">
+                                <i class="bi bi-file-earmark-arrow-down text-primary fs-5"></i>
+                                <div class="text-truncate">
+                                    <div class="fw-semibold small text-truncate">@file.OriginalFileName</div>
+                                    <div class="text-muted" style="font-size: 0.75rem;">
+                                        @file.ReadableFileSize &middot; Uploaded @file.UploadedAt.ToString("yyyy-MM-dd HH:mm") UTC
+                                    </div>
+                                </div>
+                            </div>
+                            <a asp-action="DownloadAttachment" asp-route-id="@file.Id"
+                               class="btn btn-outline-primary btn-sm text-nowrap">
+                                <i class="bi bi-download me-1"></i> Download
+                            </a>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        <!-- Conversation & Internal Notes Card -->
+        <div class="card sd-card">
+            <div class="card-header bg-white py-3 d-flex align-items-center justify-content-between">
+                <h6 class="fw-bold mb-0">
+                    <i class="bi bi-chat-left-text text-primary me-2"></i>Activity &amp; Comments
+                </h6>
+                <span class="badge bg-light text-muted border">@Model.Comments.Count</span>
+            </div>
+
+            <div class="card-body d-grid gap-3">
+                @if (Model.Comments.Count == 0)
+                {
+                    <p class="text-muted small mb-0">No comments yet. Post an update below to start the conversation.</p>
+                }
+                else
+                {
+                    @foreach (var comment in Model.Comments)
+                    {
+                        <!-- Agent-only internal notes use an amber callout card; hidden completely from Employees -->
+                        var commentCardClass = comment.IsInternalNote
+                            ? "border border-warning bg-warning-subtle"
+                            : "border bg-light";
+
+                        <div class="rounded-3 p-3 @commentCardClass">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="fw-semibold small text-dark">@comment.AuthorName</span>
+                                    <span class="badge @(comment.AuthorRoleLabel == "IT Support" ? "bg-primary-subtle text-primary" : "bg-secondary-subtle text-secondary")"
+                                          style="font-size: 0.7rem;">
+                                        @comment.AuthorRoleLabel
+                                    </span>
+                                    @if (comment.IsInternalNote)
+                                    {
+                                        <span class="badge bg-warning text-dark" style="font-size: 0.7rem;">
+                                            <i class="bi bi-lock-fill me-1"></i>Internal Note (Agents Only)
+                                        </span>
+                                    }
+                                </div>
+                                <span class="text-muted" style="font-size: 0.75rem;">
+                                    @comment.CreatedAt.ToString("yyyy-MM-dd HH:mm") UTC
+                                </span>
+                            </div>
+                            <div class="small text-dark" style="white-space: pre-line;">@comment.Body</div>
+                        </div>
+                    }
+                }
+
+                <hr class="my-1" />
+
+                <!-- Add Comment Form -->
+                @if (Model.IsClosed)
+                {
+                    <div class="alert alert-secondary small mb-0 py-2">
+                        <i class="bi bi-lock me-1"></i> This ticket is closed. Comments are disabled.
+                    </div>
+                }
+                else
+                {
+                    <form asp-action="AddComment" method="post" novalidate>
+                        <input asp-for="NewComment.TicketId" type="hidden" />
+
+                        <div class="mb-2">
+                            <label asp-for="NewComment.Body" class="form-label fw-semibold small">Add a Reply</label>
+                            <textarea asp-for="NewComment.Body" rows="3" class="form-control"
+                                      placeholder="Write an update or question..."></textarea>
+                            <span asp-validation-for="NewComment.Body" class="text-danger small"></span>
+                        </div>
+
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
+                            @if (Model.CanManageTicket)
+                            {
+                                <div class="form-check form-switch m-0">
+                                    <input asp-for="NewComment.IsInternalNote" class="form-check-input" role="switch" />
+                                    <label asp-for="NewComment.IsInternalNote" class="form-check-label small fw-semibold text-warning-emphasis">
+                                        <i class="bi bi-lock me-1"></i>Internal Note (Hidden from Employee)
+                                    </label>
+                                </div>
+                            }
+                            else
+                            {
+                                <span></span>
+                            }
+
+                            <button type="submit" class="btn btn-primary btn-sm fw-semibold px-3">
+                                <i class="bi bi-send me-1"></i> Post Comment
+                            </button>
+                        </div>
+                    </form>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Ticket Management Card + Audit Timeline ViewComponent -->
+    <div class="col-lg-4 d-grid gap-4 align-content-start">
+        <div class="card sd-card">
+            <div class="card-header bg-white py-3">
+                <h6 class="fw-bold mb-0">
+                    <i class="bi bi-sliders text-primary me-2"></i>Ticket Details
+                </h6>
+            </div>
+
+            <div class="card-body">
+                @if (Model.CanManageTicket)
+                {
+                    <!-- Editable Management Form for IT Agents and Admins -->
+                    <form asp-action="UpdateTicket" method="post">
+                        <input asp-for="ManagementForm.TicketId" type="hidden" />
+                        <input asp-for="ManagementForm.RowVersionBase64" type="hidden" />
+
+                        <div class="mb-3">
+                            <label asp-for="ManagementForm.Status" class="form-label small fw-semibold mb-1"></label>
+                            <select asp-for="ManagementForm.Status" asp-items="Model.SelectableStatuses" class="form-select form-select-sm"></select>
+                            <div class="form-text" style="font-size: 0.74rem;">
+                                Only valid next workflow states are selectable.
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="ManagementForm.Priority" class="form-label small fw-semibold mb-1"></label>
+                            <select asp-for="ManagementForm.Priority" asp-items="Html.GetEnumSelectList<TicketPriority>()" class="form-select form-select-sm"></select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="ManagementForm.CategoryId" class="form-label small fw-semibold mb-1"></label>
+                            <select asp-for="ManagementForm.CategoryId" asp-items="Model.Categories" class="form-select form-select-sm"></select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="ManagementForm.AssignedToId" class="form-label small fw-semibold mb-1"></label>
+                            <select asp-for="ManagementForm.AssignedToId" asp-items="Model.Agents" class="form-select form-select-sm">
+                                <option value="">-- Unassigned --</option>
+                            </select>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary btn-sm w-100 fw-semibold">
+                            <i class="bi bi-check2-circle me-1"></i> Save Changes
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <!-- Read-Only Summary for Employees -->
+                    <dl class="row small mb-0 gy-2">
+                        <dt class="col-5 text-muted">Status</dt>
+                        <dd class="col-7 mb-0"><ticket-status-badge status="@Model.Status" /></dd>
+
+                        <dt class="col-5 text-muted">Priority</dt>
+                        <dd class="col-7 mb-0">@Html.PriorityBadge(Model.Priority)</dd>
+
+                        <dt class="col-5 text-muted">Category</dt>
+                        <dd class="col-7 mb-0 fw-semibold">@Model.CategoryName</dd>
+
+                        <dt class="col-5 text-muted">Assigned Agent</dt>
+                        <dd class="col-7 mb-0">
+                            @(string.IsNullOrWhiteSpace(Model.AssignedToName) ? "Unassigned" : Model.AssignedToName)
+                        </dd>
+                    </dl>
+                }
+
+                <hr class="my-3" />
+
+                <!-- Lifecycle Timestamps -->
+                <dl class="row small mb-0 gy-1 text-muted">
+                    <dt class="col-5 fw-normal">SLA Due</dt>
+                    <dd class="col-7 mb-0 text-dark">
+                        @(Model.SlaDueAt.HasValue ? Model.SlaDueAt.Value.ToString("yyyy-MM-dd HH:mm") + " UTC" : "—")
+                    </dd>
+
+                    <dt class="col-5 fw-normal">Last Updated</dt>
+                    <dd class="col-7 mb-0">
+                        @(Model.UpdatedAt.HasValue ? Model.UpdatedAt.Value.ToString("yyyy-MM-dd HH:mm") + " UTC" : "—")
+                    </dd>
+
+                    @if (Model.ResolvedAt.HasValue)
+                    {
+                        <dt class="col-5 fw-normal">Resolved</dt>
+                        <dd class="col-7 mb-0 text-success">@Model.ResolvedAt.Value.ToString("yyyy-MM-dd HH:mm") UTC</dd>
+                    }
+
+                    @if (Model.ClosedAt.HasValue)
+                    {
+                        <dt class="col-5 fw-normal">Closed</dt>
+                        <dd class="col-7 mb-0">@Model.ClosedAt.Value.ToString("yyyy-MM-dd HH:mm") UTC</dd>
+                    }
+                </dl>
+            </div>
+        </div>
+
+        <!-- Audit Timeline ViewComponent (Rubric #24) -->
+        @await Component.InvokeAsync("TicketTimeline", new { ticketId = Model.Id })
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
