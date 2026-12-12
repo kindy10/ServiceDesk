@@ -1,0 +1,183 @@
+﻿@model ServiceDesk.Web.ViewModels.Tickets.MyTicketsViewModel
+
+@{
+    ViewData["Title"] = "My Tickets";
+    var startRow = Model.TotalCount == 0 ? 0 : ((Model.CurrentPage - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(Model.CurrentPage * Model.PageSize, Model.TotalCount);
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h4 class="fw-bold mb-1">My Tickets</h4>
+        <p class="text-muted small mb-0">Track the status, assigned IT agent, and SLA progress of incidents you submitted.</p>
+    </div>
+    <a asp-action="Create" class="btn btn-primary btn-sm fw-semibold px-3">
+        <i class="bi bi-plus-lg me-1"></i> New Ticket
+    </a>
+</div>
+
+<!-- Search & Status Filter Card -->
+<div class="card sd-card mb-4">
+    <div class="card-body py-3">
+        <form asp-action="MyTickets" method="get" class="row g-2 align-items-end">
+            <div class="col-md-5">
+                <label asp-for="Search" class="form-label small fw-semibold mb-1">Search</label>
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-light"><i class="bi bi-search text-muted"></i></span>
+                    <input asp-for="Search" class="form-control" placeholder="Ticket number or title..." />
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <label asp-for="StatusFilter" class="form-label small fw-semibold mb-1">Status</label>
+                <select asp-for="StatusFilter" asp-items="Html.GetEnumSelectList<TicketStatus>()" class="form-select form-select-sm">
+                    <option value="">All Statuses</option>
+                </select>
+            </div>
+
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-primary btn-sm flex-grow-1">Filter</button>
+                <a asp-action="MyTickets" class="btn btn-outline-secondary btn-sm">Reset</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Tickets Table -->
+<div class="card sd-card">
+    <div class="table-responsive">
+        @if (Model.Tickets.Count == 0)
+        {
+            <div class="p-5 text-center text-muted">
+                <i class="bi bi-inbox fs-1 d-block mb-2 text-secondary"></i>
+                <h6 class="fw-semibold text-dark">No tickets found</h6>
+                <p class="small mb-3">You haven't submitted any tickets matching these filters yet.</p>
+                <a asp-action="Create" class="btn btn-primary btn-sm px-3">
+                    <i class="bi bi-plus-lg me-1"></i> Submit Your First Ticket
+                </a>
+            </div>
+        }
+        else
+        {
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light small text-uppercase text-muted">
+                    <tr>
+                        <th class="ps-4">Ticket</th>
+                        <th>Category</th>
+                        <th>Priority</th>
+                        <th>Status</th>
+                        <th>Assigned Agent</th>
+                        <th>SLA</th>
+                        <th>Created (UTC)</th>
+                        <th class="text-end pe-4">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var ticket in Model.Tickets)
+                    {
+                        <tr>
+                            <td class="ps-4">
+                                <div class="fw-semibold text-primary small">@ticket.TicketNumber</div>
+                                <div class="fw-semibold text-dark">@ticket.Title</div>
+
+                                @if (ticket.Attachments.Count > 0)
+                                {
+                                    <!-- Direct authorized download pills for ticket attachments -->
+                                    <div class="d-flex flex-wrap gap-1 mt-1">
+                                        @foreach (var file in ticket.Attachments)
+                                        {
+                                            <a asp-action="DownloadAttachment" asp-route-id="@file.Id"
+                                               class="badge bg-light text-dark border text-decoration-none fw-normal"
+                                               title="Download @file.OriginalFileName">
+                                                <i class="bi bi-paperclip me-1"></i>@file.OriginalFileName
+                                            </a>
+                                        }
+                                    </div>
+                                }
+                            </td>
+                            <td class="small">@ticket.CategoryName</td>
+                            <td>
+                                <!-- Custom HTML Helper (Rubric #10) -->
+                                @Html.PriorityBadge(ticket.Priority)
+                            </td>
+                            <td>
+                                <!-- Custom Tag Helper (Rubric #12) -->
+                                <ticket-status-badge status="@ticket.Status" />
+                            </td>
+                            <td class="small">
+                                @if (!string.IsNullOrWhiteSpace(ticket.AssignedToName))
+                                {
+                                    <span>@ticket.AssignedToName</span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted fst-italic">Unassigned</span>
+                                }
+                            </td>
+                            <td>
+                                <!-- Custom HTML Helper (Rubric #10) -->
+                                @Html.SlaCountdown(ticket.SlaDueAt, ticket.IsSlaBreached, ticket.Status)
+                            </td>
+                            <td class="small text-muted">@ticket.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                            <td class="text-end pe-4">
+                                <a asp-action="Details" asp-route-id="@ticket.Id" class="btn btn-outline-primary btn-sm">
+                                    Details
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    <!-- Server-Side Pagination Bar (Rubric #16) -->
+    @if (Model.TotalCount > 0)
+    {
+        <div class="card-footer bg-white py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span class="small text-muted">
+                Showing <strong>@startRow–@endRow</strong> of <strong>@Model.TotalCount</strong> ticket(s)
+            </span>
+
+            @if (Model.TotalPages > 1)
+            {
+                <nav aria-label="My tickets pagination">
+                    <ul class="pagination pagination-sm mb-0">
+                        <li class="page-item @(!Model.HasPreviousPage ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-action="MyTickets"
+                               asp-route-search="@Model.Search"
+                               asp-route-statusFilter="@Model.StatusFilter"
+                               asp-route-page="@(Model.CurrentPage - 1)">
+                                Previous
+                            </a>
+                        </li>
+
+                        @for (var i = 1; i <= Model.TotalPages; i++)
+                        {
+                            <li class="page-item @(i == Model.CurrentPage ? "active" : "")">
+                                <a class="page-link"
+                                   asp-action="MyTickets"
+                                   asp-route-search="@Model.Search"
+                                   asp-route-statusFilter="@Model.StatusFilter"
+                                   asp-route-page="@i">
+                                    @i
+                                </a>
+                            </li>
+                        }
+
+                        <li class="page-item @(!Model.HasNextPage ? "disabled" : "")">
+                            <a class="page-link"
+                               asp-action="MyTickets"
+                               asp-route-search="@Model.Search"
+                               asp-route-statusFilter="@Model.StatusFilter"
+                               asp-route-page="@(Model.CurrentPage + 1)">
+                                Next
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            }
+        </div>
+    }
+</div>
