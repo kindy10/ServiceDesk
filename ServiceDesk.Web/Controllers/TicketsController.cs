@@ -9,22 +9,319 @@ using ServiceDesk.Core.Enums;
 using ServiceDesk.Core.Interfaces;
 using ServiceDesk.Infrastructure.Data;
 using ServiceDesk.Web.ViewModels.Tickets;
-
+using Microsoft.AspNetCore.Identity;
+using ServiceDesk.Infrastructure.Identity;
 namespace ServiceDesk.Web.Controllers
 {
 
     /// <summary>
     /// Handles employee ticket submission, personal ticket tracking (My Tickets),
     /// and authorized attachment downloads.
-    /// </summary>
     [Authorize(Policy = AppPolicies.AuthenticatedUser)]
     public class TicketsController(
         AppDbContext context,
         ITicketService ticketService,
-        IFileStorageService fileStorageService) : Controller
+        IFileStorageService fileStorageService,
+        UserManager<ApplicationUser> userManager) : Controller
     {
         private const int MaxAttachmentsPerSubmission = 3;
         private const int DefaultPageSize = 8;
+
+        // Renders the IT Agent & Admin Ticket Queue page (data table loads via AJAX from GetQueueData)
+        [HttpGet]
+        [Authorize(Policy = AppPolicies.AgentOrAdmin)]
+        public async Task<IActionResult> Index(string? search = null)
+        {
+            var model = new TicketQueueViewModel
+            {
+                InitialSearch = search?.Trim(),
+                Categories = await GetActiveCategorySelectListAsync(),
+                Agents = await GetSupportStaffSelectListAsync()
+            };
+
+            return View(model);
+        }
+
+        // jQuery DataTables server-side endpoint: performs SQL filtering, sorting, and Skip/Take pagination
+        [HttpPost]
+        [Authorize(Policy = AppPolicies.AgentOrAdmin)]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> GetQueueData(
+            int draw,
+            int start,
+            int length,
+            TicketStatus? statusFilter = null,
+            TicketPriority? priorityFilter = null,
+            int? categoryId = null,
+            string? assigneeFilter = null)
+        {
+            var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+            // Read DataTables standard nested form keys reliably
+            var searchValue = Request.Form["search[value]"].FirstOrDefault()?.Trim();
+            var sortColumnIndexStr = Request.Form["order[0][column]"].FirstOrDefault();
+            var sortDirection = Request.Form["order[0][dir]"].FirstOrDefault();
+            var isDescending = !string.Equals(sortDirection, "asc", StringComparison.OrdinalIgnoreCase);
+
+            // Clamp page size to a safe range
+            var pageSize = length is > 0 and <= 100 ? length : 10;
+            var skip = Math.Max(0, start);
+
+            var baseQuery = context.Tickets.AsNoTracking();
+            var recordsTotal = await baseQuery.CountAsync();
+
+            var filteredQuery = baseQuery;
+
+            // Apply dropdown filters
+            if (statusFilter.HasValue)
+            {
+                filteredQuery = filteredQuery.Where(t => t.Status == statusFilter.Value);
+            }
+
+            if (priorityFilter.HasValue)
+            {
+                filteredQuery = filteredQuery.Where(t => t.Priority == priorityFilter.Value);
+            }
+
+            if (categoryId.HasValue && categoryId.Value > 0)
+            {
+                filteredQuery = filteredQuery.Where(t => t.CategoryId == categoryId.Value);
+            }
+
+            if (!string.IsNullOrWhiteSpace(assigneeFilter))
+            {
+                filteredQuery = assigneeFilter switch
+                {
+                    "unassigned" => filteredQuery.Where(t => t.AssignedToId == null),
+                    "mine" when !string.IsNullOrWhiteSpace(currentUserId) =>
+                        filteredQuery.Where(t => t.AssignedToId == currentUserId),
+                    _ => filteredQuery.Where(t => t.AssignedToId == assigneeFilter)
+                };
+            }
+
+            // Apply DataTables search box (matches TicketNumber, Title, or Category Name)
+            if (!string.IsNullOrWhiteSpace(searchValue))
+            {
+                filteredQuery = filteredQuery.Where(t =>
+                    t.TicketNumber.Contains(searchValue) ||
+                    t.Title.Contains(searchValue) ||
+                    t.Category.Name.Contains(searchValue));
+            }
+
+            var recordsFiltered = await filteredQuery.CountAsync();
+
+            // Map DataTables column index to an explicit SQL ORDER BY clause
+            filteredQuery = sortColumnIndexStr switch
+            {
+                "0" => isDescending
+                    ? filteredQuery.OrderByDescending(t => t.TicketNumber)
+                    : filteredQuery.OrderBy(t => t.TicketNumber),
+                "1" => isDescending
+                    ? filteredQuery.OrderByDescending(t => t.Category.Name)
+                    : filteredQuery.OrderBy(t => t.Category.Name),
+                "2" => isDescending
+                    ? filteredQuery.OrderByDescending(t => t.Priority)
+                    : filteredQuery.OrderBy(t => t.Priority),
+                "3" => isDescending
+                    ? filteredQuery.OrderByDescending(t => t.Status)
+                    : filteredQuery.OrderBy(t => t.Status),
+                "5" => isDescending
+                    ? filteredQuery.OrderByDescending(t => t.SlaDueAt)
+                    : filteredQuery.OrderBy(t => t.SlaDueAt),
+                "6" => isDescending
+                    ? filteredQuery.OrderByDescending(t => t.CreatedAt)
+                    : filteredQuery.OrderBy(t => t.CreatedAt),
+                _ => filteredQuery.OrderByDescending(t => t.CreatedAt)
+            };
+
+            // Fetch only the requested page directly from SQL Server
+            var pageItems = await filteredQuery
+                .Skip(skip)
+                .Take(pageSize)
+                .Select(t => new
+                {
+                    t.Id,
+                    t.TicketNumber,
+                    t.Title,
+                    CategoryName = t.Category.Name,
+                    t.Priority,
+                    t.Status,
+                    t.CreatedById,
+                    t.AssignedToId,
+                    t.CreatedAt,
+                    t.SlaDueAt,
+                    t.IsSlaBreached,
+                    t.RowVersion
+                })
+                .ToListAsync();
+
+            // Resolve creator and assignee full names for the current page in one query
+            var userIds = pageItems
+                .SelectMany(t => new[] { t.CreatedById, t.AssignedToId })
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Select(id => id!)
+                .Distinct()
+                .ToList();
+
+            var userNames = userIds.Count > 0
+                ? await context.Users
+                    .AsNoTracking()
+                    .Where(u => userIds.Contains(u.Id))
+                    .ToDictionaryAsync(u => u.Id, u => u.FullName)
+                : new Dictionary<string, string>();
+
+            var utcNow = DateTime.UtcNow;
+
+            var rows = pageItems.Select(t =>
+            {
+                var (slaText, slaState) = BuildSlaSummary(t.SlaDueAt, t.IsSlaBreached, t.Status, utcNow);
+                var isOpen = t.Status is not (TicketStatus.Resolved or TicketStatus.Closed);
+
+                return new TicketQueueRowDto
+                {
+                    Id = t.Id,
+                    TicketNumber = t.TicketNumber,
+                    Title = t.Title,
+                    CategoryName = t.CategoryName,
+                    PriorityValue = (int)t.Priority,
+                    PriorityLabel = t.Priority.ToString(),
+                    StatusValue = (int)t.Status,
+                    StatusLabel = t.Status switch
+                    {
+                        TicketStatus.InProgress => "In Progress",
+                        TicketStatus.PendingUser => "Pending User",
+                        _ => t.Status.ToString()
+                    },
+                    CreatedByName = userNames.TryGetValue(t.CreatedById, out var creator) ? creator : "Unknown",
+                    AssignedToId = t.AssignedToId,
+                    AssignedToName = t.AssignedToId is not null && userNames.TryGetValue(t.AssignedToId, out var agent)
+                        ? agent
+                        : null,
+                    CreatedAtDisplay = t.CreatedAt.ToString("yyyy-MM-dd HH:mm"),
+                    SlaText = slaText,
+                    SlaState = slaState,
+                    RowVersionBase64 = Convert.ToBase64String(t.RowVersion),
+                    CanAssignToMe = isOpen && t.AssignedToId != currentUserId
+                };
+            }).ToList();
+
+            return Json(new
+            {
+                draw,
+                recordsTotal,
+                recordsFiltered,
+                data = rows
+            });
+        }
+
+        // AJAX endpoint allowing an IT Agent or Admin to claim a ticket with optimistic concurrency verification
+        [HttpPost]
+        [Authorize(Policy = AppPolicies.AgentOrAdmin)]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AssignToMe(int id, string? rowVersion)
+        {
+            var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrWhiteSpace(currentUserId))
+            {
+                return Unauthorized();
+            }
+
+            byte[]? rowVersionBytes = null;
+            if (!string.IsNullOrWhiteSpace(rowVersion))
+            {
+                try
+                {
+                    rowVersionBytes = Convert.FromBase64String(rowVersion);
+                }
+                catch (FormatException)
+                {
+                    return BadRequest(new { succeeded = false, message = "Invalid concurrency token." });
+                }
+            }
+
+            var result = await ticketService.AssignToAgentAsync(id, currentUserId, rowVersionBytes);
+
+            if (!result.Succeeded)
+            {
+                return Json(new
+                {
+                    succeeded = false,
+                    isConcurrencyConflict = result.IsConcurrencyConflict,
+                    message = result.ErrorMessage ?? "Could not assign ticket."
+                });
+            }
+
+            return Json(new
+            {
+                succeeded = true,
+                message = "Ticket assigned to you."
+            });
+        }
+
+        // Loads active Agents and Admins to populate the Assignee filter dropdown
+        private async Task<List<SelectListItem>> GetSupportStaffSelectListAsync()
+        {
+            var agents = await userManager.GetUsersInRoleAsync(AppRoles.Agent);
+            var admins = await userManager.GetUsersInRoleAsync(AppRoles.Admin);
+
+            return agents
+                .Concat(admins)
+                .GroupBy(u => u.Id)
+                .Select(g => g.First())
+                .Where(u => u.IsActive)
+                .OrderBy(u => u.FullName)
+                .Select(u => new SelectListItem
+                {
+                    Value = u.Id,
+                    Text = u.FullName
+                })
+                .ToList();
+        }
+
+        // Mirrors the SLA countdown wording used by @Html.SlaCountdown for JSON table rows
+        private static (string Text, string State) BuildSlaSummary(
+            DateTime? slaDueAt,
+            bool isSlaBreached,
+            TicketStatus status,
+            DateTime utcNow)
+        {
+            if (!slaDueAt.HasValue)
+            {
+                return ("No SLA", "none");
+            }
+
+            if (status is TicketStatus.Resolved or TicketStatus.Closed)
+            {
+                return isSlaBreached
+                    ? ("Resolved (Breached)", "breached-soft")
+                    : ("SLA Met", "met");
+            }
+
+            var remaining = slaDueAt.Value - utcNow;
+
+            if (isSlaBreached || remaining <= TimeSpan.Zero)
+            {
+                var overdue = remaining.Duration();
+                var overdueText = overdue.TotalHours >= 1
+                    ? $"{(int)overdue.TotalHours}h {overdue.Minutes}m overdue"
+                    : $"{Math.Max(1, overdue.Minutes)}m overdue";
+                return ($"Breached ({overdueText})", "breached");
+            }
+
+            if (remaining.TotalHours < 2)
+            {
+                var leftText = remaining.TotalHours >= 1
+                    ? $"{(int)remaining.TotalHours}h {remaining.Minutes}m left"
+                    : $"{Math.Max(1, remaining.Minutes)}m left";
+                return ($"At Risk ({leftText})", "at-risk");
+            }
+
+            var onTrackText = remaining.TotalDays >= 1
+                ? $"{(int)remaining.TotalDays}d {remaining.Hours}h left"
+                : $"{(int)remaining.TotalHours}h {remaining.Minutes}m left";
+
+            return (onTrackText, "on-track");
+        }
 
         // Shows the Submit New Ticket form
         [HttpGet]
