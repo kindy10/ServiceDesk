@@ -11,6 +11,7 @@ using ServiceDesk.Infrastructure.Data;
 using ServiceDesk.Web.ViewModels.Tickets;
 using Microsoft.AspNetCore.Identity;
 using ServiceDesk.Infrastructure.Identity;
+using ServiceDesk.Core.Domain;
 namespace ServiceDesk.Web.Controllers
 {
 
@@ -600,5 +601,273 @@ namespace ServiceDesk.Web.Controllers
                 }
             }
         }
+
+        // Displays ticket details, attachments, role-filtered comments, management panel, and audit timeline
+        [HttpGet]
+        public async Task<IActionResult> Details(int id)
+        {
+            var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrWhiteSpace(currentUserId))
+            {
+                return Challenge();
+            }
+
+            var isSupportStaff = User.IsInRole(AppRoles.Agent) || User.IsInRole(AppRoles.Admin);
+
+            var ticket = await context.Tickets
+                .AsNoTracking()
+                .Include(t => t.Category)
+                .Include(t => t.Attachments)
+                .Include(t => t.Comments)
+                .FirstOrDefaultAsync(t => t.Id == id);
+
+            if (ticket is null)
+            {
+                return NotFound();
+            }
+
+            // Employees can only view tickets they created; Agents and Admins can view any ticket
+            if (!isSupportStaff && ticket.CreatedById != currentUserId)
+            {
+                return Forbid();
+            }
+
+            // Security rule: strip agent-only internal notes before building the Employee view model
+            var visibleComments = ticket.Comments
+                .Where(c => isSupportStaff || !c.IsInternalNote)
+                .OrderBy(c => c.CreatedAt)
+                .ToList();
+
+            // Resolve all relevant user profiles (creator, assignee, and comment authors) in one query
+            var userIds = new HashSet<string> { ticket.CreatedById };
+            if (!string.IsNullOrWhiteSpace(ticket.AssignedToId))
+            {
+                userIds.Add(ticket.AssignedToId);
+            }
+            foreach (var comment in visibleComments)
+            {
+                userIds.Add(comment.AuthorId);
+            }
+
+            var usersById = await context.Users
+                .AsNoTracking()
+                .Where(u => userIds.Contains(u.Id))
+                .ToDictionaryAsync(u => u.Id);
+
+            // Identify which comment authors are IT Support vs. Employees for clear thread badges
+            var supportRoleUserIds = (await userManager.GetUsersInRoleAsync(AppRoles.Admin))
+                .Concat(await userManager.GetUsersInRoleAsync(AppRoles.Agent))
+                .Select(u => u.Id)
+                .ToHashSet();
+
+            usersById.TryGetValue(ticket.CreatedById, out var creator);
+            ApplicationUser? assignee = null;
+            if (!string.IsNullOrWhiteSpace(ticket.AssignedToId))
+            {
+                usersById.TryGetValue(ticket.AssignedToId, out assignee);
+            }
+
+            // Build category dropdown (active categories + current category in case it was deactivated later)
+            var categories = isSupportStaff
+                ? await context.Categories
+                    .AsNoTracking()
+                    .Where(c => c.IsActive || c.Id == ticket.CategoryId)
+                    .OrderBy(c => c.Name)
+                    .Select(c => new SelectListItem
+                    {
+                        Value = c.Id.ToString(),
+                        Text = c.IsActive ? c.Name : $"{c.Name} (Inactive)"
+                    })
+                    .ToListAsync()
+                : [];
+
+            // Populate status dropdown strictly from TicketStateMachine's legal next states
+            var selectableStatuses = isSupportStaff
+                ? TicketStateMachine.GetSelectableStatuses(ticket.Status)
+                    .Select(s => new SelectListItem
+                    {
+                        Value = ((int)s).ToString(),
+                        Text = FormatStatusLabel(s)
+                    })
+                    .ToList()
+                : [];
+
+            var model = new TicketDetailsViewModel
+            {
+                Id = ticket.Id,
+                TicketNumber = ticket.TicketNumber,
+                Title = ticket.Title,
+                Description = ticket.Description,
+                Status = ticket.Status,
+                Priority = ticket.Priority,
+                CategoryId = ticket.CategoryId,
+                CategoryName = ticket.Category.Name,
+                CreatedByName = creator?.FullName ?? "Unknown User",
+                CreatedByDepartment = creator?.Department ?? string.Empty,
+                AssignedToId = ticket.AssignedToId,
+                AssignedToName = assignee?.FullName,
+                CreatedAt = ticket.CreatedAt,
+                UpdatedAt = ticket.UpdatedAt,
+                ResolvedAt = ticket.ResolvedAt,
+                ClosedAt = ticket.ClosedAt,
+                SlaDueAt = ticket.SlaDueAt,
+                IsSlaBreached = ticket.IsSlaBreached,
+                CanManageTicket = isSupportStaff,
+                Attachments = ticket.Attachments
+                    .OrderBy(a => a.UploadedAt)
+                    .Select(a => new TicketAttachmentItemViewModel
+                    {
+                        Id = a.Id,
+                        OriginalFileName = a.OriginalFileName,
+                        FileSizeBytes = a.FileSizeBytes,
+                        UploadedAt = a.UploadedAt
+                    })
+                    .ToList(),
+                Comments = visibleComments.Select(c =>
+                {
+                    usersById.TryGetValue(c.AuthorId, out var author);
+                    return new TicketCommentItemViewModel
+                    {
+                        Id = c.Id,
+                        AuthorName = author?.FullName ?? "Unknown User",
+                        AuthorRoleLabel = supportRoleUserIds.Contains(c.AuthorId) ? "IT Support" : "Requester",
+                        Body = c.Body,
+                        IsInternalNote = c.IsInternalNote,
+                        CreatedAt = c.CreatedAt
+                    };
+                }).ToList(),
+                NewComment = new AddCommentInputModel { TicketId = ticket.Id },
+                ManagementForm = new UpdateTicketInputModel
+                {
+                    TicketId = ticket.Id,
+                    Status = ticket.Status,
+                    Priority = ticket.Priority,
+                    CategoryId = ticket.CategoryId,
+                    AssignedToId = ticket.AssignedToId,
+                    RowVersionBase64 = Convert.ToBase64String(ticket.RowVersion)
+                },
+                SelectableStatuses = selectableStatuses,
+                Categories = categories,
+                Agents = isSupportStaff ? await GetSupportStaffSelectListAsync() : []
+            };
+
+            return View(model);
+        }
+
+        // Posts a public reply (or agent-only internal note) on a ticket
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AddComment([Bind(Prefix = "NewComment")] AddCommentInputModel input)
+        {
+            var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrWhiteSpace(currentUserId))
+            {
+                return Challenge();
+            }
+
+            var isSupportStaff = User.IsInRole(AppRoles.Agent) || User.IsInRole(AppRoles.Admin);
+
+            var ticketInfo = await context.Tickets
+                .AsNoTracking()
+                .Where(t => t.Id == input.TicketId)
+                .Select(t => new { t.Id, t.CreatedById, t.Status })
+                .FirstOrDefaultAsync();
+
+            if (ticketInfo is null)
+            {
+                return NotFound();
+            }
+
+            // Prevent employees from posting comments to someone else's ticket
+            if (!isSupportStaff && ticketInfo.CreatedById != currentUserId)
+            {
+                return Forbid();
+            }
+
+            if (ticketInfo.Status == TicketStatus.Closed)
+            {
+                TempData["Warning"] = "This ticket is closed and can no longer receive new comments.";
+                return RedirectToAction(nameof(Details), new { id = input.TicketId });
+            }
+
+            if (!ModelState.IsValid)
+            {
+                TempData["Error"] = "Please enter a valid comment (at least 2 characters).";
+                return RedirectToAction(nameof(Details), new { id = input.TicketId });
+            }
+
+            // TicketService enforces canPostInternalNote server-side so Employees can never forge internal notes
+            var result = await ticketService.AddCommentAsync(
+                input.TicketId,
+                currentUserId,
+                input.Body,
+                input.IsInternalNote,
+                canPostInternalNote: isSupportStaff);
+
+            if (!result.Succeeded)
+            {
+                TempData["Error"] = result.ErrorMessage ?? "Could not post comment.";
+            }
+            else
+            {
+                var isSavedInternal = result.Data?.IsInternalNote == true;
+                TempData["Success"] = isSavedInternal
+                    ? "Internal note added (visible to IT staff only)."
+                    : "Comment posted.";
+            }
+
+            return RedirectToAction(nameof(Details), new { id = input.TicketId });
+        }
+
+        // Updates ticket Status, Priority, Category, and Assignee with state-machine & RowVersion checks
+        [HttpPost]
+        [Authorize(Policy = AppPolicies.AgentOrAdmin)]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateTicket([Bind(Prefix = "ManagementForm")] UpdateTicketInputModel input)
+        {
+            if (!ModelState.IsValid)
+            {
+                TempData["Error"] = "Please check the selected ticket details and try again.";
+                return RedirectToAction(nameof(Details), new { id = input.TicketId });
+            }
+
+            byte[] rowVersionBytes;
+            try
+            {
+                rowVersionBytes = Convert.FromBase64String(input.RowVersionBase64);
+            }
+            catch (FormatException)
+            {
+                TempData["Error"] = "Invalid concurrency token. Please reload the ticket and try again.";
+                return RedirectToAction(nameof(Details), new { id = input.TicketId });
+            }
+
+            var result = await ticketService.UpdateTicketAsync(new UpdateTicketRequest(
+                input.TicketId,
+                input.Status,
+                input.Priority,
+                input.CategoryId,
+                input.AssignedToId,
+                rowVersionBytes));
+
+            if (!result.Succeeded)
+            {
+                TempData[result.IsConcurrencyConflict ? "Warning" : "Error"] =
+                    result.ErrorMessage ?? "Could not update ticket.";
+            }
+            else
+            {
+                TempData["Success"] = "Ticket updated successfully.";
+            }
+
+            return RedirectToAction(nameof(Details), new { id = input.TicketId });
+        }
+
+        private static string FormatStatusLabel(TicketStatus status) => status switch
+        {
+            TicketStatus.InProgress => "In Progress",
+            TicketStatus.PendingUser => "Pending User",
+            _ => status.ToString()
+        };
     }
 }
