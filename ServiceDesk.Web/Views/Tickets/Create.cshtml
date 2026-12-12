@@ -1,0 +1,107 @@
+﻿@model ServiceDesk.Web.ViewModels.Tickets.CreateTicketViewModel
+
+@{
+    ViewData["Title"] = "Submit New Ticket";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h4 class="fw-bold mb-1">Submit a Support Ticket</h4>
+        <p class="text-muted small mb-0">
+            Describe your IT issue below. An SLA target deadline will be assigned automatically based on priority.
+        </p>
+    </div>
+    <a asp-action="MyTickets" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i> Back to My Tickets
+    </a>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card sd-card">
+            <div class="card-body p-4">
+                <!-- enctype="multipart/form-data" is required for file uploads -->
+                <form asp-action="Create" method="post" enctype="multipart/form-data" novalidate>
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small" role="alert"></div>
+
+                    <div class="mb-3">
+                        <label asp-for="Title" class="form-label fw-semibold small"></label>
+                        <input asp-for="Title" class="form-control" placeholder="e.g., Unable to connect to corporate VPN" />
+                        <span asp-validation-for="Title" class="text-danger small"></span>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label asp-for="CategoryId" class="form-label fw-semibold small"></label>
+                            <select asp-for="CategoryId" asp-items="Model.Categories" class="form-select">
+                                <option value="">-- Select a Category --</option>
+                            </select>
+                            <span asp-validation-for="CategoryId" class="text-danger small"></span>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label asp-for="Priority" class="form-label fw-semibold small"></label>
+                            <select asp-for="Priority" asp-items="Html.GetEnumSelectList<TicketPriority>()" class="form-select"></select>
+                            <span asp-validation-for="Priority" class="text-danger small"></span>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="Description" class="form-label fw-semibold small"></label>
+                        <textarea asp-for="Description" rows="6" class="form-control"
+                                  placeholder="Include error messages, steps you already tried, and when the issue started..."></textarea>
+                        <span asp-validation-for="Description" class="text-danger small"></span>
+                    </div>
+
+                    <div class="mb-4">
+                        <label asp-for="Attachments" class="form-label fw-semibold small"></label>
+                        <input asp-for="Attachments" type="file" multiple class="form-control"
+                               accept=".png,.jpg,.jpeg,.gif,.pdf,.txt,.log,.docx,.xlsx,.csv" />
+                        <div class="form-text">
+                            Up to 3 files, max 5 MB each. Allowed: PNG, JPG, GIF, PDF, TXT, LOG, DOCX, XLSX, CSV.
+                        </div>
+                        <span asp-validation-for="Attachments" class="text-danger small"></span>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2">
+                        <a asp-action="MyTickets" class="btn btn-light border">Cancel</a>
+                        <button type="submit" class="btn btn-primary fw-semibold px-4">
+                            <i class="bi bi-send me-1"></i> Submit Ticket
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Helpful priority guide card -->
+    <div class="col-lg-4">
+        <div class="card sd-card">
+            <div class="card-body p-4">
+                <h6 class="fw-bold mb-3"><i class="bi bi-info-circle text-primary me-2"></i>Choosing a Priority</h6>
+                <ul class="list-unstyled small text-muted mb-0 d-grid gap-3">
+                    <li>
+                        @Html.PriorityBadge(TicketPriority.Critical)
+                        <div class="mt-1">System-wide outages, payroll/ERP failures, or complete work stoppage.</div>
+                    </li>
+                    <li>
+                        @Html.PriorityBadge(TicketPriority.High)
+                        <div class="mt-1">Major feature broken or urgent access issue affecting your core job tasks.</div>
+                    </li>
+                    <li>
+                        @Html.PriorityBadge(TicketPriority.Medium)
+                        <div class="mt-1">Standard software installs, equipment issues with a workaround, or onboarding.</div>
+                    </li>
+                    <li>
+                        @Html.PriorityBadge(TicketPriority.Low)
+                        <div class="mt-1">General questions, minor hardware replacements, or cosmetic requests.</div>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

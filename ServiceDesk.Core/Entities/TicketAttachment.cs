@@ -20,7 +20,7 @@
 
         public string ContentType { get; set; } = string.Empty;
         public long FileSizeBytes { get; set; }
-        public DateTime UploadeAt { get; set; } = DateTime.UtcNow;
+        public DateTime UploadedAt { get; set; } = DateTime.UtcNow;
 
 
     }
