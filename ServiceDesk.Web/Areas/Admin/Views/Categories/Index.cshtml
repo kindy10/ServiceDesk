@@ -1,0 +1,93 @@
+﻿@model List<CategoryListItemViewModel>
+
+@{
+    ViewData["Title"] = "Support Categories";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h4 class="fw-bold mb-1">Support Categories</h4>
+        <p class="text-muted small mb-0">
+            Active categories appear immediately on the public Help Center and the employee ticket submission form.
+        </p>
+    </div>
+    <a asp-area="Admin" asp-controller="Categories" asp-action="Create" class="btn btn-primary btn-sm fw-semibold px-3">
+        <i class="bi bi-plus-lg me-1"></i> New Category
+    </a>
+</div>
+
+<div class="admin-card p-3">
+    <div class="table-responsive">
+        <table id="categoriesTable" class="table table-hover align-middle w-100">
+            <thead class="table-light small text-uppercase text-muted">
+                <tr>
+                    <th>Name</th>
+                    <th>Description</th>
+                    <th class="text-center">Tickets</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var category in Model)
+                {
+                    var toggleActionText = category.IsActive ? "Deactivate" : "Activate";
+                    var confirmMessage = category.IsActive
+                        ? $"Deactivate '{category.Name}'? It will be hidden from the public Help Center and new ticket submissions."
+                        : $"Reactivate '{category.Name}' so it appears on the public Help Center again?";
+
+                    <tr>
+                        <td class="fw-semibold text-dark">@category.Name</td>
+                        <td class="small text-muted">@(string.IsNullOrWhiteSpace(category.Description) ? "—" : category.Description)</td>
+                        <td class="text-center">
+                            <span class="badge bg-light text-dark border">@category.TicketCount</span>
+                        </td>
+                        <td>
+                            @if (category.IsActive)
+                            {
+                                <span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Inactive</span>
+                            }
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <a asp-area="Admin" asp-controller="Categories" asp-action="Edit" asp-route-id="@category.Id"
+                               class="btn btn-outline-primary btn-sm me-1">
+                                <i class="bi bi-pencil me-1"></i>Edit
+                            </a>
+
+                            <!-- data-confirm triggers the global SweetAlert2 confirmation dialog in site.js -->
+                            <form asp-area="Admin" asp-controller="Categories" asp-action="ToggleActive" asp-route-id="@category.Id"
+                                  method="post" class="d-inline"
+                                  data-confirm-title="@toggleActionText Category"
+                                  data-confirm="@confirmMessage">
+                                <button type="submit" class="btn btn-sm @(category.IsActive ? "btn-outline-danger" : "btn-outline-success")">
+                                    <i class="bi @(category.IsActive ? "bi-slash-circle" : "bi-check-circle") me-1"></i>@toggleActionText
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(function () {
+            $("#categoriesTable").DataTable({
+                order: [[0, "asc"]],
+                pageLength: 10,
+                columnDefs: [
+                    { orderable: false, searchable: false, targets: 4 }
+                ],
+                language: {
+                    searchPlaceholder: "Search categories..."
+                }
+            });
+        });
+    </script>
+}

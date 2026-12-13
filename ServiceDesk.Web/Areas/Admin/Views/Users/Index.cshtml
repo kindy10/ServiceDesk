@@ -1,0 +1,108 @@
+﻿@model List<UserListItemViewModel>
+
+@{
+    ViewData["Title"] = "User Management";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h4 class="fw-bold mb-1">User &amp; Role Management</h4>
+        <p class="text-muted small mb-0">
+            Assign Employee, IT Agent, or Admin roles and deactivate accounts without losing historical ticket records.
+        </p>
+    </div>
+</div>
+
+<div class="admin-card p-3">
+    <div class="table-responsive">
+        <table id="usersTable" class="table table-hover align-middle w-100">
+            <thead class="table-light small text-uppercase text-muted">
+                <tr>
+                    <th>Full Name</th>
+                    <th>Email</th>
+                    <th>Department</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var user in Model)
+                {
+                    var roleBadgeClass = user.Role switch
+                    {
+                        AppRoles.Admin => "bg-dark text-white",
+                        AppRoles.Agent => "bg-primary-subtle text-primary border border-primary-subtle",
+                        AppRoles.Employee => "bg-secondary-subtle text-secondary border border-secondary-subtle",
+                        _ => "bg-light text-muted border"
+                    };
+
+                    var toggleLabel = user.IsActive ? "Deactivate" : "Activate";
+                    var confirmMessage = user.IsActive
+                        ? $"Deactivate '{user.FullName}'? They will be immediately blocked from signing in."
+                        : $"Reactivate '{user.FullName}' so they can sign in again?";
+
+                    <tr>
+                        <td class="fw-semibold text-dark">
+                            @user.FullName
+                            @if (user.IsCurrentUser)
+                            {
+                                <span class="badge bg-info-subtle text-info-emphasis ms-1" style="font-size: 0.68rem;">You</span>
+                            }
+                        </td>
+                        <td class="small text-muted">@user.Email</td>
+                        <td class="small">@(string.IsNullOrWhiteSpace(user.Department) ? "—" : user.Department)</td>
+                        <td>
+                            <span class="badge @roleBadgeClass px-2 py-1">@user.Role</span>
+                        </td>
+                        <td>
+                            @if (user.IsActive)
+                            {
+                                <span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Inactive</span>
+                            }
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <a asp-area="Admin" asp-controller="Users" asp-action="Edit" asp-route-id="@user.Id"
+                               class="btn btn-outline-primary btn-sm me-1">
+                                <i class="bi bi-pencil me-1"></i>Edit
+                            </a>
+
+                            @if (!user.IsCurrentUser)
+                            {
+                                <form asp-area="Admin" asp-controller="Users" asp-action="ToggleActive" asp-route-id="@user.Id"
+                                      method="post" class="d-inline"
+                                      data-confirm-title="@toggleLabel Account"
+                                      data-confirm="@confirmMessage">
+                                    <button type="submit" class="btn btn-sm @(user.IsActive ? "btn-outline-danger" : "btn-outline-success")">
+                                        <i class="bi @(user.IsActive ? "bi-person-slash" : "bi-person-check") me-1"></i>@toggleLabel
+                                    </button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(function () {
+            $("#usersTable").DataTable({
+                order: [[0, "asc"]],
+                pageLength: 10,
+                columnDefs: [
+                    { orderable: false, searchable: false, targets: 5 }
+                ],
+                language: {
+                    searchPlaceholder: "Search users, email, role..."
+                }
+            });
+        });
+    </script>
+}
