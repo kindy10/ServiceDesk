@@ -50,6 +50,100 @@ namespace ServiceDesk.Web.Areas.Admin.Controllers
             return View(model);
         }
 
+        // Displays the Create New User form inside Areas/Admin
+        [HttpGet]
+        public async Task<IActionResult> Create()
+        {
+            var model = new CreateUserViewModel
+            {
+                SelectedRole = AppRoles.Employee,
+                IsActive = true,
+                AvailableRoles = BuildRoleSelectList(),
+                AvailableDepartments = await BuildDepartmentSelectListAsync()
+            };
+
+            return View(model);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Create(CreateUserViewModel model)
+        {
+            var availableDepartments = await BuildDepartmentSelectListAsync();
+
+            // Guard against forged role or department values
+            if (!AppRoles.All.Contains(model.SelectedRole))
+            {
+                ModelState.AddModelError(nameof(model.SelectedRole), "Please select a valid role.");
+            }
+
+            var cleanDepartment = model.Department.Trim();
+            if (!availableDepartments.Any(d => d.Value == cleanDepartment))
+            {
+                ModelState.AddModelError(nameof(model.Department), "Please select a valid department from the list.");
+            }
+
+            var cleanEmail = model.Email.Trim();
+
+            if (!string.IsNullOrWhiteSpace(cleanEmail))
+            {
+                var existingUser = await userManager.FindByEmailAsync(cleanEmail);
+                if (existingUser is not null)
+                {
+                    ModelState.AddModelError(nameof(model.Email), "An account with this email address already exists.");
+                }
+            }
+
+            if (!ModelState.IsValid)
+            {
+                model.AvailableRoles = BuildRoleSelectList();
+                model.AvailableDepartments = availableDepartments;
+                return View(model);
+            }
+
+            var newUser = new ApplicationUser
+            {
+                UserName = cleanEmail,
+                Email = cleanEmail,
+                EmailConfirmed = true,
+                FullName = model.FullName.Trim(),
+                Department = cleanDepartment,
+                IsActive = model.IsActive
+            };
+
+            var createResult = await userManager.CreateAsync(newUser, model.Password);
+            if (!createResult.Succeeded)
+            {
+                foreach (var error in createResult.Errors)
+                {
+                    ModelState.AddModelError(string.Empty, error.Description);
+                }
+
+                model.AvailableRoles = BuildRoleSelectList();
+                model.AvailableDepartments = availableDepartments;
+                return View(model);
+            }
+
+            var roleResult = await userManager.AddToRoleAsync(newUser, model.SelectedRole);
+            if (!roleResult.Succeeded)
+            {
+                await userManager.DeleteAsync(newUser);
+                foreach (var error in roleResult.Errors)
+                {
+                    ModelState.AddModelError(string.Empty, error.Description);
+                }
+
+                model.AvailableRoles = BuildRoleSelectList();
+                model.AvailableDepartments = availableDepartments;
+                return View(model);
+            }
+
+            TempData["Success"] = $"User '{newUser.FullName}' created with role {model.SelectedRole}.";
+            return RedirectToAction(nameof(Index));
+        }
+
+
+        // Displays the Edit User form with current profile, role, and SQL-backed department list
         [HttpGet]
         public async Task<IActionResult> Edit(string id)
         {
@@ -76,12 +170,14 @@ namespace ServiceDesk.Web.Areas.Admin.Controllers
                 SelectedRole = roles.FirstOrDefault() ?? AppRoles.Employee,
                 IsActive = user.IsActive,
                 IsCurrentUser = user.Id == currentAdminId,
-                AvailableRoles = BuildRoleSelectList()
+                AvailableRoles = BuildRoleSelectList(),
+                AvailableDepartments = await BuildDepartmentSelectListAsync()
             };
 
             return View(model);
         }
 
+        // Validates and updates user profile, department, role assignment, and active status
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Edit(EditUserViewModel model)
@@ -94,11 +190,19 @@ namespace ServiceDesk.Web.Areas.Admin.Controllers
 
             var currentAdminId = User.FindFirstValue(ClaimTypes.NameIdentifier);
             var isCurrentUser = user.Id == currentAdminId;
+            var availableDepartments = await BuildDepartmentSelectListAsync();
 
             // Validate that the submitted role is one of our defined application roles
             if (!AppRoles.All.Contains(model.SelectedRole))
             {
                 ModelState.AddModelError(nameof(model.SelectedRole), "Please select a valid role.");
+            }
+
+            // Validate that the submitted department exists in the database dropdown list
+            var cleanDepartment = model.Department.Trim();
+            if (!availableDepartments.Any(d => d.Value == cleanDepartment))
+            {
+                ModelState.AddModelError(nameof(model.Department), "Please select a valid department from the list.");
             }
 
             // Self-lockout guard: prevent an admin from deactivating or demoting their own account
@@ -114,11 +218,12 @@ namespace ServiceDesk.Web.Areas.Admin.Controllers
                 model.Email = user.Email ?? user.UserName ?? string.Empty;
                 model.IsCurrentUser = isCurrentUser;
                 model.AvailableRoles = BuildRoleSelectList();
+                model.AvailableDepartments = availableDepartments;
                 return View(model);
             }
 
             user.FullName = model.FullName.Trim();
-            user.Department = model.Department.Trim();
+            user.Department = cleanDepartment;
             user.IsActive = model.IsActive;
 
             var updateResult = await userManager.UpdateAsync(user);
@@ -132,6 +237,7 @@ namespace ServiceDesk.Web.Areas.Admin.Controllers
                 model.Email = user.Email ?? user.UserName ?? string.Empty;
                 model.IsCurrentUser = isCurrentUser;
                 model.AvailableRoles = BuildRoleSelectList();
+                model.AvailableDepartments = availableDepartments;
                 return View(model);
             }
 
@@ -152,6 +258,7 @@ namespace ServiceDesk.Web.Areas.Admin.Controllers
             TempData["Success"] = $"User '{user.FullName}' updated ({model.SelectedRole}).";
             return RedirectToAction(nameof(Index));
         }
+
 
         // Soft-toggle user active status while protecting the signed-in admin from locking themselves out
         [HttpPost]
@@ -189,5 +296,23 @@ namespace ServiceDesk.Web.Areas.Admin.Controllers
             AppRoles.All
                 .Select(role => new SelectListItem { Value = role, Text = role })
                 .ToList();
+
+        // Queries distinct department names directly from AspNetUsers in SQL Server
+        private async Task<List<SelectListItem>> BuildDepartmentSelectListAsync()
+        {
+            var departments = await userManager.Users
+                .AsNoTracking()
+                .Where(u => !string.IsNullOrWhiteSpace(u.Department))
+                .Select(u => u.Department.Trim())
+                .Distinct()
+                .OrderBy(d => d)
+                .ToListAsync();
+
+            return departments
+                .Select(d => new SelectListItem { Value = d, Text = d })
+                .ToList();
+        }
+
+
     }
 }
