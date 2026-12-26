@@ -26,6 +26,9 @@ namespace ServiceDesk.Web
             builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
             builder.Services.AddScoped<AuditSaveChangesInterceptor>();
 
+            // Register the AnalyticsService for dashboard metrics aggregation
+            builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
+
             //Register SQL Server DbContext using the connection string from User Secrets
             // and attach the audit interceptor so ticket changes are recorded automatically.
             builder.Services.AddDbContext<AppDbContext>((serviceProvider, options) =>
